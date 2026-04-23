@@ -12,10 +12,10 @@ import Testing
 struct MacroTests {
     @Schema(name: "users", ifNotExists: true)
     struct User {
-        @Column(primaryKey: true) let id: Int
-        @Column(unique: true) let email: String
+        @Column(.primaryKey) let id: Int
+        @Column(.unique) let email: String
         @Column(default: "Anonymous") let name: String
-        @Column(nullable: true) let age: Int
+        @Column(.nullable) let age: Int
         @Column(default: true) let active: Bool
         @Column let notes: String?
         let ignored: String

@@ -323,14 +323,10 @@ private func attributeFlags(from attributes: [AttributeSyntax]) -> AttributeFlag
                     switch argument.label?.text {
                     case "name":
                         flags.explicitName = stringLiteralValue(argument.expression)
-                    case "primaryKey":
-                        flags.isPrimaryKey = boolLiteralValue(argument.expression) ?? false
-                    case "unique":
-                        flags.isUnique = boolLiteralValue(argument.expression) ?? false
-                    case "nullable":
-                        flags.isNullable = boolLiteralValue(argument.expression) ?? false
                     case "default":
                         flags.defaultExpression = argument.expression.trimmedDescription
+                    case nil:
+                        applyColumnFlag(argument.expression, to: &flags)
                     default:
                         continue
                     }
@@ -363,6 +359,35 @@ private func attributeFlags(from attributes: [AttributeSyntax]) -> AttributeFlag
     }
 
     return flags
+}
+
+private func applyColumnFlag(_ expression: ExprSyntax, to flags: inout AttributeFlags) {
+    guard let flag = columnFlagName(from: expression) else {
+        return
+    }
+
+    switch flag {
+    case "primaryKey":
+        flags.isPrimaryKey = true
+    case "unique":
+        flags.isUnique = true
+    case "nullable":
+        flags.isNullable = true
+    default:
+        break
+    }
+}
+
+private func columnFlagName(from expression: ExprSyntax) -> String? {
+    if let member = expression.as(MemberAccessExprSyntax.self) {
+        return member.declName.baseName.text
+    }
+
+    if let decl = expression.as(DeclReferenceExprSyntax.self) {
+        return decl.baseName.text
+    }
+
+    return nil
 }
 
 private struct MacroErrorMessage: DiagnosticMessage {
