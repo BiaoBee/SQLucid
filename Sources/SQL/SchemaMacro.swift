@@ -1,3 +1,10 @@
+//
+//  SchemaMacro.swift
+//  SQL
+//
+//  Created by Biao Luo on 23/04/2026.
+//
+
 @attached(member, names: arbitrary)
 public macro Schema(
     name: String? = nil,
