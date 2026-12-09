@@ -16,6 +16,16 @@ public protocol ColumnRepresentable: Sendable {
   var defaultSQLValue: SQLValue? { get }
 }
 
+extension ColumnRepresentable {
+  var selectionExpression: Expression {
+    if let tableAlias {
+      return .qualifiedColumn(ColumnReference(tableAlias: tableAlias, name: name))
+    }
+
+    return .column(name)
+  }
+}
+
 public struct Column<T: SQLRepresentable & Sendable>: ColumnRepresentable {
   public let name: String
   public let tableAlias: String?
@@ -127,7 +137,7 @@ public struct TableSource: Sendable {
   }
 
   public func select(_ columns: [any ColumnRepresentable] = []) -> Query {
-    Query(from: self, selectedColumns: columns)
+    Query(from: self).selecting(columns)
   }
 }
 

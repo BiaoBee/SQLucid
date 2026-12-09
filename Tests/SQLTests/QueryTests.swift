@@ -4,6 +4,13 @@ import Testing
 
 @Suite("Query")
 struct QueryTests {
+  @Schema(name: "users")
+  struct User {
+    @Column(.primaryKey) let id: Int
+    @Column let name: String
+    @Column(default: true) let active: Bool
+  }
+
   @Test("SELECT * renders correctly")
   func testSelectAll() async throws {
     let users = TableSchema(
@@ -88,6 +95,49 @@ struct QueryTests {
     #expect(
       rendered
         == "SELECT \"u\".\"id\", \"u\".\"name\", \"p\".\"title\" FROM \"users\" AS \"u\" INNER JOIN \"posts\" AS \"p\" ON (\"u\".\"id\" = \"p\".\"user_id\") WHERE (\"p\".\"title\" LIKE '%Swift%')"
+    )
+  }
+
+  @Test("Select DSL renders SQL-shaped columns, FROM, and WHERE clauses")
+  func testSelectDSLRendering() async throws {
+    let query = Select {
+      Columns {
+        User.id
+        User.name
+      }
+      From(User.schema)
+      Where {
+        User.active == true
+        User.name.like("%Swift%")
+      }
+    }
+
+    let rendered = SQLRenderer().render(query)
+
+    #expect(
+      rendered
+        == "SELECT \"id\", \"name\" FROM \"users\" WHERE ((\"active\" = TRUE) AND (\"name\" LIKE '%Swift%'))"
+    )
+  }
+
+  @Test("Select DSL supports expression select items while matching the existing renderer")
+  func testSelectDSLWithExpressionSelectItem() async throws {
+    let rendered = SQLRenderer().render(
+      Select {
+        Columns {
+          User.id
+          User.name.upper()
+        }
+        From(User.schema)
+        Where {
+          User.active == true
+        }
+      }
+    )
+
+    #expect(
+      rendered
+        == "SELECT \"id\", UPPER(\"name\") FROM \"users\" WHERE (\"active\" = TRUE)"
     )
   }
 }

@@ -128,9 +128,9 @@ public struct SQLRenderer {
 
   public func render(_ query: Query) -> String {
     let columns =
-      query.selectedColumns.isEmpty
+      query.selectedItems.isEmpty
       ? "*"
-      : query.selectedColumns.map(renderColumnReference).joined(separator: ", ")
+      : query.selectedItems.map(render).joined(separator: ", ")
 
     var sql = "SELECT \(columns) FROM \(renderTableSource(query.from))"
 
@@ -143,6 +143,10 @@ public struct SQLRenderer {
     }
 
     return sql
+  }
+
+  public func render(_ select: Select) -> String {
+    render(select.query)
   }
 
   public func render(_ expression: Expression) -> String {

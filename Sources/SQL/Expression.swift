@@ -109,6 +109,10 @@ public indirect enum Expression: Sendable, Equatable {
   case or(Expression, Expression)
 }
 
+extension Expression: Selectable {
+  public var selectionExpression: Expression { self }
+}
+
 extension Column {
   public var expression: Expression {
     if let tableAlias {
@@ -117,6 +121,10 @@ extension Column {
 
     return .column(name)
   }
+}
+
+extension Column: Selectable {
+  public var selectionExpression: Expression { expression }
 }
 
 extension Expression {
