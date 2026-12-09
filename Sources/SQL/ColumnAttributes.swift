@@ -6,14 +6,14 @@
 //
 
 public enum ColumnFlag: Sendable, Equatable {
-    case primaryKey
-    case unique
-    case nullable
+  case primaryKey
+  case unique
+  case nullable
 }
 
 @attached(peer, names: arbitrary)
 public macro Column(
-    name: String? = nil,
-    _ flags: ColumnFlag...,
-    `default`: Any? = nil
+  name: String? = nil,
+  _ flags: ColumnFlag...,
+  `default`: Any? = nil
 ) = #externalMacro(module: "SQLMacrosPlugin", type: "ColumnMacro")
