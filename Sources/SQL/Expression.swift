@@ -115,16 +115,8 @@ extension Expression: Selectable {
 
 extension Column {
   public var expression: Expression {
-    if let tableAlias {
-      return .qualifiedColumn(ColumnReference(tableAlias: tableAlias, name: name))
-    }
-
-    return .column(name)
+    selectionExpression
   }
-}
-
-extension Column: Selectable {
-  public var selectionExpression: Expression { expression }
 }
 
 extension Expression {

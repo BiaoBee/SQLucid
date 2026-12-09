@@ -98,6 +98,25 @@ struct QueryTests {
     )
   }
 
+  @Test("selecting accepts an array literal of columns")
+  func testSelectingColumnLiteral() async throws {
+    let query = Query(from: TableSource(schema: User.schema)).selecting([User.id, User.name])
+
+    #expect(SQLRenderer().render(query) == "SELECT \"id\", \"name\" FROM \"users\"")
+  }
+
+  @Test("The builder API can select expressions alongside columns")
+  func testBuilderSelectsExpressions() async throws {
+    let fromSchema = User.schema.select([User.id, User.name.upper(), Expression.countAll()])
+    let fromSource = TableSource(schema: User.schema).select([User.name.lower()])
+
+    #expect(
+      SQLRenderer().render(fromSchema)
+        == "SELECT \"id\", UPPER(\"name\"), COUNT(*) FROM \"users\""
+    )
+    #expect(SQLRenderer().render(fromSource) == "SELECT LOWER(\"name\") FROM \"users\"")
+  }
+
   @Test("Select DSL renders SQL-shaped columns, FROM, and WHERE clauses")
   func testSelectDSLRendering() async throws {
     let query = Select {

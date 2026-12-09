@@ -7,7 +7,7 @@
 
 import Foundation
 
-public protocol ColumnRepresentable: Sendable {
+public protocol ColumnRepresentable: Selectable {
   var name: String { get }
   var tableAlias: String? { get }
   var sqlType: SQLType { get }
@@ -17,7 +17,7 @@ public protocol ColumnRepresentable: Sendable {
 }
 
 extension ColumnRepresentable {
-  var selectionExpression: Expression {
+  public var selectionExpression: Expression {
     if let tableAlias {
       return .qualifiedColumn(ColumnReference(tableAlias: tableAlias, name: name))
     }
@@ -136,8 +136,8 @@ public struct TableSource: Sendable {
     TableSource(schema: schema, alias: alias)
   }
 
-  public func select(_ columns: [any ColumnRepresentable] = []) -> Query {
-    Query(from: self).selecting(columns)
+  public func select(_ items: [any Selectable] = []) -> Query {
+    Query(from: self).selecting(items)
   }
 }
 

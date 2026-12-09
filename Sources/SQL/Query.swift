@@ -47,19 +47,13 @@ public struct Query: Sendable {
     self.whereClause = whereClause
   }
 
-  public func selecting(_ columns: [any ColumnRepresentable]) -> Query {
+  public func selecting(_ items: [any Selectable]) -> Query {
     Query(
       from: from,
-      selectedItems: columns.map(\.selectionExpression),
+      selectedItems: items.map(\.selectionExpression),
       joins: joins,
       whereClause: whereClause
     )
-  }
-
-  public func selecting(_ items: [any Selectable]) -> Query {
-    Query(
-      from: from, selectedItems: items.map(\.selectionExpression), joins: joins,
-      whereClause: whereClause)
   }
 
   public func `where`(_ expression: Expression) -> Query {
@@ -86,7 +80,7 @@ public struct Query: Sendable {
 }
 
 extension TableSchema {
-  public func select(_ columns: [any ColumnRepresentable] = []) -> Query {
-    Query(from: TableSource(schema: self)).selecting(columns)
+  public func select(_ items: [any Selectable] = []) -> Query {
+    Query(from: TableSource(schema: self)).selecting(items)
   }
 }
