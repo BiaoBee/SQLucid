@@ -6,65 +6,68 @@
 //
 
 import Testing
+
 @testable import SQL
 
 @Suite("Macros")
 struct MacroTests {
-    @Schema(name: "users", ifNotExists: true)
-    struct User {
-        @Column(.primaryKey) let id: Int
-        @Column(.unique) let email: String
-        @Column(default: "Anonymous") let name: String
-        @Column(.nullable) let age: Int
-        @Column(default: true) let active: Bool
-        @Column let notes: String?
-        let ignored: String
-    }
+  @Schema(name: "users", ifNotExists: true)
+  struct User {
+    @Column(.primaryKey) let id: Int
+    @Column(.unique) let email: String
+    @Column(default: "Anonymous") let name: String
+    @Column(.nullable) let age: Int
+    @Column(default: true) let active: Bool
+    @Column let notes: String?
+    let ignored: String
+  }
 
-    @Schema
-    struct Book {
-        @Column let id: Int
-        @Column let name: String
-        @Column(name: "isbn_code") let isbn: String
-        let ignored: Bool
-    }
+  @Schema
+  struct Book {
+    @Column let id: Int
+    @Column let name: String
+    @Column(name: "isbn_code") let isbn: String
+    let ignored: Bool
+  }
 
-    @Test func generates_schema_and_columns_from_model_properties() async throws {
-        #expect(User.schema.name == "users")
-        #expect(User.schema.primaryKey == ["id"])
-        #expect(User.schema.ifNotExists)
-        #expect(User.schema.columns.count == 6)
+  @Test("Schema and columns are generated from model properties")
+  func testGeneratedSchemaAndColumns() async throws {
+    #expect(User.schema.name == "users")
+    #expect(User.schema.primaryKey == ["id"])
+    #expect(User.schema.ifNotExists)
+    #expect(User.schema.columns.count == 6)
 
-        #expect(User.id.name == "id")
-        #expect(User.id.sqlType == .integer)
-        #expect(User.email.sqlType == .text)
-        #expect(User.name.sqlType == .text)
-        #expect(User.age.sqlType == .integer)
-        #expect(User.notes.sqlType == .text)
+    #expect(User.id.name == "id")
+    #expect(User.id.sqlType == .integer)
+    #expect(User.email.sqlType == .text)
+    #expect(User.name.sqlType == .text)
+    #expect(User.age.sqlType == .integer)
+    #expect(User.notes.sqlType == .text)
 
-        let rendered = SQLRenderer().renderCreateTable(User.schema)
-        #expect(
-            rendered
-                == "CREATE TABLE IF NOT EXISTS \"users\" (\"id\" INTEGER NOT NULL, \"email\" TEXT NOT NULL UNIQUE, \"name\" TEXT NOT NULL DEFAULT 'Anonymous', \"age\" INTEGER, \"active\" INTEGER NOT NULL DEFAULT TRUE, \"notes\" TEXT, PRIMARY KEY (\"id\"))"
-        )
+    let rendered = SQLRenderer().renderCreateTable(User.schema)
+    #expect(
+      rendered
+        == "CREATE TABLE IF NOT EXISTS \"users\" (\"id\" INTEGER NOT NULL, \"email\" TEXT NOT NULL UNIQUE, \"name\" TEXT NOT NULL DEFAULT 'Anonymous', \"age\" INTEGER, \"active\" INTEGER NOT NULL DEFAULT TRUE, \"notes\" TEXT, PRIMARY KEY (\"id\"))"
+    )
 
-        let bookRendered = SQLRenderer().renderCreateTable(Book.schema)
-        #expect(
-            bookRendered
-                == "CREATE TABLE \"book\" (\"id\" INTEGER NOT NULL, \"name\" TEXT NOT NULL, \"isbn_code\" TEXT NOT NULL)"
-        )
-    }
+    let bookRendered = SQLRenderer().renderCreateTable(Book.schema)
+    #expect(
+      bookRendered
+        == "CREATE TABLE \"book\" (\"id\" INTEGER NOT NULL, \"name\" TEXT NOT NULL, \"isbn_code\" TEXT NOT NULL)"
+    )
+  }
 
-    @Test func generated_columns_work_in_queries() async throws {
-        let query = User.schema
-            .select([User.id, User.email, User.name])
-            .where((User.email.like("%@example.com")) && (User.age.isNull))
+  @Test("Generated columns work in queries")
+  func testGeneratedColumnsInQueries() async throws {
+    let query = User.schema
+      .select([User.id, User.email, User.name])
+      .where((User.email.like("%@example.com")) && (User.age.isNull))
 
-        let rendered = SQLRenderer().render(query)
+    let rendered = SQLRenderer().render(query)
 
-        #expect(
-            rendered
-                == "SELECT \"id\", \"email\", \"name\" FROM \"users\" WHERE ((\"email\" LIKE '%@example.com') AND (\"age\" IS NULL))"
-        )
-    }
+    #expect(
+      rendered
+        == "SELECT \"id\", \"email\", \"name\" FROM \"users\" WHERE ((\"email\" LIKE '%@example.com') AND (\"age\" IS NULL))"
+    )
+  }
 }
