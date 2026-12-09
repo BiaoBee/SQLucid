@@ -123,6 +123,8 @@ public struct Select: Sendable {
       preconditionFailure("Select requires a Columns clause")
     }
 
+    precondition(!selectedItems.isEmpty, "Columns requires at least one item")
+
     self.query = Query(from: from, selectedItems: selectedItems, whereClause: whereClause)
   }
 }

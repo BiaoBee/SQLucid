@@ -51,6 +51,14 @@ public struct SQLRenderer {
   }
 
   public func renderCreateTable(_ schema: TableSchema) -> String {
+    precondition(!schema.columns.isEmpty, "CREATE TABLE requires at least one column")
+    for name in schema.primaryKey {
+      precondition(
+        schema.columns.contains { $0.name == name },
+        "PRIMARY KEY column '\(name)' is not a column of table '\(schema.name)'"
+      )
+    }
+
     let ifNotExists = schema.ifNotExists ? " IF NOT EXISTS" : ""
 
     let columnDefinitions = schema.columns.map(renderColumnDefinition).joined(separator: ", ")
@@ -71,6 +79,8 @@ public struct SQLRenderer {
   }
 
   public func renderCreateIndex(_ definition: IndexDefinition) -> String {
+    precondition(!definition.columns.isEmpty, "CREATE INDEX requires at least one column")
+
     let unique = definition.isUnique ? "UNIQUE " : ""
     let ifNotExists = definition.ifNotExists ? " IF NOT EXISTS" : ""
     let columns = definition.columns.map(renderIdentifier).joined(separator: ", ")
@@ -88,8 +98,20 @@ public struct SQLRenderer {
     let base = "\(statement.mode.sqlPrefix) INTO \(renderIdentifier(statement.table.name))"
 
     if statement.useDefaultValues {
-      let conflictClause = statement.upsertClause.map(renderUpsertClause) ?? ""
-      return "\(base) DEFAULT VALUES\(conflictClause)"
+      precondition(
+        statement.upsertClause == nil,
+        "DEFAULT VALUES cannot have an ON CONFLICT clause"
+      )
+      return "\(base) DEFAULT VALUES"
+    }
+
+    precondition(!statement.columns.isEmpty, "INSERT requires at least one column")
+    precondition(!statement.rows.isEmpty, "INSERT requires at least one row")
+    for row in statement.rows {
+      precondition(
+        row.count == statement.columns.count,
+        "INSERT row has \(row.count) values for \(statement.columns.count) columns"
+      )
     }
 
     let columns = statement.columns.map(renderIdentifier).joined(separator: ", ")
@@ -102,6 +124,8 @@ public struct SQLRenderer {
   }
 
   public func render(_ statement: UpdateStatement) -> String {
+    precondition(!statement.assignments.isEmpty, "UPDATE requires at least one assignment")
+
     let assignments = statement.assignments.map { assignment in
       "\(renderIdentifier(assignment.column)) = \(render(assignment.value))"
     }.joined(separator: ", ")
@@ -198,14 +222,6 @@ public struct SQLRenderer {
     return "\(tableName) AS \(renderIdentifier(alias))"
   }
 
-  private func renderColumnReference(_ column: any ColumnRepresentable) -> String {
-    if let tableAlias = column.tableAlias {
-      return "\(renderIdentifier(tableAlias)).\(renderIdentifier(column.name))"
-    }
-
-    return renderIdentifier(column.name)
-  }
-
   private func renderColumnReference(_ reference: ColumnReference) -> String {
     if let tableAlias = reference.tableAlias {
       return "\(renderIdentifier(tableAlias)).\(renderIdentifier(reference.name))"
@@ -238,6 +254,7 @@ public struct SQLRenderer {
     case .doNothing:
       return " ON CONFLICT\(conflictTarget.isEmpty ? "" : " \(conflictTarget)") DO NOTHING"
     case .update(let assignments):
+      precondition(!assignments.isEmpty, "ON CONFLICT DO UPDATE requires at least one assignment")
       let renderedAssignments = assignments.map { assignment in
         "\(renderIdentifier(assignment.column)) = \(render(assignment.value))"
       }.joined(separator: ", ")
