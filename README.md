@@ -349,3 +349,9 @@ Natural next steps for the project are:
 ## Status
 
 The project already works as a small typed SQL DSL for schema definition, predicates, SQLite DDL, and SQLite DML. The current emphasis is on making the API clean and composable before broadening the SQL surface area.
+
+## License
+
+Copyright 2026 Biao Luo
+
+Licensed under the [Apache License, Version 2.0](LICENSE).
