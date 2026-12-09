@@ -284,6 +284,20 @@ let update = users.update(
 )
 ```
 
+To store `NULL`, use `.null` in an insert, or pass nil or an optional to `set`:
+
+```swift
+let insertNull = users.insert([.integer(2), .text("Ada"), .null])
+
+let notes = Column<String>(name: "notes")
+let clear = users.update(assignments: [notes.set(nil)])
+
+let note: String? = "Optional values become NULL when nil"
+let setNote = users.update(assignments: [notes.set(note)])
+```
+
+Setting a `NOT NULL` column to nil renders `NULL` and leaves enforcement to the database. SQLite rejects the statement with a constraint error and changes nothing, except under `UPDATE OR IGNORE`, which skips the row, and `UPDATE OR REPLACE`, which uses the column's default if it has one. To test for `NULL` in a query, use `isNull` and `isNotNull`.
+
 ### Delete
 
 ```swift

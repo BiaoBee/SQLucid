@@ -34,6 +34,11 @@ public struct SQLRenderer {
       return
         "ALTER TABLE \(renderIdentifier(statement.tableName)) RENAME COLUMN \(renderIdentifier(oldName)) TO \(renderIdentifier(newName))"
     case .addColumn(let column):
+      precondition(!column.isUnique, "SQLite cannot add a UNIQUE column: '\(column.name)'")
+      precondition(
+        column.isNullable || column.defaultSQLValue != nil,
+        "SQLite cannot add a NOT NULL column without a default: '\(column.name)'"
+      )
       return
         "ALTER TABLE \(renderIdentifier(statement.tableName)) ADD COLUMN \(renderColumnDefinition(column))"
     }
@@ -298,6 +303,8 @@ public struct SQLRenderer {
     case .blob(let value):
       let hex = value.map { String(format: "%02X", $0) }.joined()
       return "X'\(hex)'"
+    case .null:
+      return "NULL"
     }
   }
 }

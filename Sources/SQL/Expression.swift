@@ -14,6 +14,7 @@ public enum SQLValue: Sendable, Equatable {
   case boolean(Bool)
   case timestamp(Date)
   case blob(Data)
+  case null
 }
 
 public struct ColumnReference: Sendable, Equatable {

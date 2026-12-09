@@ -104,7 +104,7 @@ struct DDLTests {
       primaryKey: ["id"]
     )
 
-    let addEmail = users.addColumn(Column<String>(name: "email").notNull().unique())
+    let addEmail = users.addColumn(Column<String>(name: "email").notNull().default(""))
     let addAge = users.addColumn(Column<Int>(name: "age").default(18))
 
     #expect(
@@ -117,7 +117,7 @@ struct DDLTests {
     )
     #expect(
       SQLRenderer().render(addEmail)
-        == "ALTER TABLE \"users\" ADD COLUMN \"email\" TEXT NOT NULL UNIQUE"
+        == "ALTER TABLE \"users\" ADD COLUMN \"email\" TEXT NOT NULL DEFAULT ''"
     )
     #expect(
       SQLRenderer().render(addAge)

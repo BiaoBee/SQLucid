@@ -203,6 +203,199 @@
       #expect(try database.run("SELECT id FROM users") == [["1"]])
     }
 
+    @Test("NULL can be inserted, including in rows with different missing values")
+    func testInsertNull() throws {
+      let database = try makeDatabaseWithUsers()
+
+      try database.run(
+        renderer.render(
+          User.schema.insert(
+            columns: [User.id, User.email, User.age, User.notes],
+            rows: [
+              [.integer(3), .text("c@example.com"), .null, .text("note")],
+              [.integer(4), .text("d@example.com"), .integer(40), .null],
+            ]
+          )
+        )
+      )
+
+      let rows = try database.run("SELECT id, age, notes FROM users WHERE id >= 3 ORDER BY id")
+      #expect(rows == [["3", nil, "note"], ["4", "40", nil]])
+
+      let withNotes = User.schema.select([User.id]).where(User.notes.isNotNull)
+      #expect(try database.run(renderer.render(withNotes)) == [["3"]])
+    }
+
+    @Test("An explicit NULL overrides a column default")
+    func testNullOverridesDefault() throws {
+      let database = try SQLiteDatabase()
+      let schema = TableSchema(
+        name: "t",
+        columns: [Column<Int>(name: "id"), Column<String>(name: "label").default("fallback")]
+      )
+      try database.run(renderer.renderCreateTable(schema))
+      try database.run(renderer.render(schema.insert(columns: ["id"], rows: [[.integer(1)]])))
+      try database.run(renderer.render(schema.insert([.integer(2), .null])))
+
+      let rows = try database.run("SELECT label FROM t ORDER BY id")
+
+      #expect(rows == [["fallback"], [nil]])
+    }
+
+    @Test("A column can be cleared, and set from an optional")
+    func testUpdateToNull() throws {
+      let database = try makeDatabaseWithUsers()
+      let note: String? = "hello"
+      let missing: String? = nil
+
+      try database.run(
+        renderer.render(
+          User.schema.update(assignments: [User.notes.set(note)], where: User.id == 1)))
+      #expect(try database.run("SELECT notes FROM users WHERE id = 1") == [["hello"]])
+
+      try database.run(
+        renderer.render(
+          User.schema.update(assignments: [User.notes.set(missing)], where: User.id == 1)))
+      #expect(try database.run("SELECT notes FROM users WHERE id = 1") == [[nil]])
+
+      try database.run(
+        renderer.render(User.schema.update(assignments: [User.age.set(nil)], where: User.id == 2)))
+      #expect(try database.run("SELECT age FROM users WHERE id = 2") == [[nil]])
+    }
+
+    @Test("Upsert can clear a column")
+    func testUpsertToNull() throws {
+      let database = try makeDatabaseWithUsers()
+      try database.run(
+        renderer.render(
+          User.schema.update(assignments: [User.notes.set("old")], where: User.id == 1)))
+
+      try database.run(
+        renderer.render(
+          User.schema
+            .insert(columns: [User.id, User.email], rows: [[.integer(1), .text("z@example.com")]])
+            .onConflictUpdate(columns: ["id"], assignments: [User.notes.set(nil)])
+        )
+      )
+
+      #expect(try database.run("SELECT notes FROM users WHERE id = 1") == [[nil]])
+    }
+
+    @Test("NULL in an integer primary key generates the id")
+    func testNullPrimaryKeyGeneratesId() throws {
+      let database = try SQLiteDatabase()
+      try database.run(renderer.renderCreateTable(Post.schema))
+
+      try database.run(
+        renderer.render(
+          Post.schema.insert(
+            columns: [Post.id, Post.userId, Post.title],
+            rows: [[.null, .integer(1), .text("a")], [.null, .integer(1), .text("b")]]
+          )
+        )
+      )
+
+      #expect(
+        try database.run("SELECT id, title FROM posts ORDER BY id") == [["1", "a"], ["2", "b"]])
+    }
+
+    @Test("SQLite rejects NULL in a NOT NULL column that isn't an integer primary key")
+    func testNullInNotNullColumn() throws {
+      let database = try makeDatabaseWithUsers()
+
+      #expect(throws: SQLiteError.self) {
+        try database.run(
+          renderer.render(
+            User.schema.insert(columns: [User.id, User.email], rows: [[.integer(9), .null]]))
+        )
+      }
+    }
+
+    @Test("Setting a NOT NULL column to nil fails in the database and changes nothing")
+    func testSetNilOnNotNullColumnIsRejected() throws {
+      let database = try makeDatabaseWithUsers()
+      let missing: String? = nil
+      let before = try database.run("SELECT * FROM users ORDER BY id")
+
+      let statements = [
+        // The valid notes assignment must be undone along with the rejected one.
+        User.schema.update(assignments: [User.notes.set("x"), User.email.set(missing)]),
+        User.schema.update(assignments: [User.email.set(nil)], where: User.id == 1),
+      ]
+
+      for statement in statements {
+        #expect {
+          try database.run(renderer.render(statement))
+        } throws: { error in
+          String(describing: error).contains("NOT NULL constraint failed: users.email")
+        }
+      }
+
+      #expect(try database.run("SELECT * FROM users ORDER BY id") == before)
+    }
+
+    @Test("A rejected NULL leaves an open transaction usable")
+    func testRejectedNullInTransaction() throws {
+      let database = try makeDatabaseWithUsers()
+
+      try database.run("BEGIN")
+      try database.run(
+        renderer.render(
+          User.schema.update(assignments: [User.notes.set("kept")], where: User.id == 1)))
+      #expect(throws: SQLiteError.self) {
+        try database.run(renderer.render(User.schema.update(assignments: [User.email.set(nil)])))
+      }
+      try database.run("COMMIT")
+
+      #expect(
+        try database.run("SELECT notes, email FROM users WHERE id = 1") == [
+          ["kept", "a@example.com"]
+        ])
+    }
+
+    @Test("UPDATE OR IGNORE silently skips a NULL in a NOT NULL column")
+    func testOrIgnoreSkipsNull() throws {
+      let database = try makeDatabaseWithUsers()
+      let before = try database.run("SELECT * FROM users ORDER BY id")
+
+      try database.run(
+        renderer.render(User.schema.update(assignments: [User.email.set(nil)], mode: .orIgnore)))
+
+      #expect(try database.run("SELECT * FROM users ORDER BY id") == before)
+    }
+
+    @Test("UPDATE OR REPLACE turns NULL into the default, or fails when there is none")
+    func testOrReplaceWithNull() throws {
+      let database = try makeDatabaseWithUsers()
+      try database.run(
+        renderer.render(
+          User.schema.update(assignments: [User.name.set("Named")], where: User.id == 1)))
+
+      try database.run(
+        renderer.render(
+          User.schema.update(
+            assignments: [User.name.set(nil)], where: User.id == 1, mode: .orReplace)))
+      #expect(try database.run("SELECT name FROM users WHERE id = 1") == [["Anonymous"]])
+
+      #expect(throws: SQLiteError.self) {
+        try database.run(
+          renderer.render(
+            User.schema.update(
+              assignments: [User.email.set(nil)], where: User.id == 1, mode: .orReplace)))
+      }
+    }
+
+    @Test("Columns allowed by ADD COLUMN are accepted")
+    func testAddColumnAccepted() throws {
+      let database = try makeDatabaseWithUsers()
+
+      try database.run(
+        renderer.render(User.schema.addColumn(Column<Int>(name: "score").notNull().default(0))))
+      try database.run(renderer.render(User.schema.addColumn(Column<String>(name: "bio"))))
+
+      #expect(try database.run("SELECT score, bio FROM users WHERE id = 1") == [["0", nil]])
+    }
+
     @Test("Builder queries and the Select DSL return the same rows")
     func testQueries() throws {
       let database = try makeDatabaseWithUsers()

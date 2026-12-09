@@ -71,6 +71,22 @@ struct RendererPreconditionTests {
     }
   }
 
+  @Test("ADD COLUMN with UNIQUE stops")
+  func testAddUniqueColumn() async {
+    await #expect(processExitsWith: .failure) {
+      let schema = TableSchema(name: "t", columns: [Column<Int>(name: "a")])
+      _ = SQLRenderer().render(schema.addColumn(Column<Int>(name: "b").unique()))
+    }
+  }
+
+  @Test("ADD COLUMN with NOT NULL and no default stops")
+  func testAddNotNullColumnWithoutDefault() async {
+    await #expect(processExitsWith: .failure) {
+      let schema = TableSchema(name: "t", columns: [Column<Int>(name: "a")])
+      _ = SQLRenderer().render(schema.addColumn(Column<Int>(name: "b").notNull()))
+    }
+  }
+
   @Test("UPDATE without assignments stops")
   func testUpdateWithoutAssignments() async {
     await #expect(processExitsWith: .failure) {

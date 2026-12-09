@@ -149,6 +149,18 @@ extension Column where T: SQLRepresentable {
     UpdateAssignment(column: name, value: .literal(T.sqlValue(value)))
   }
 
+  /// Sets the column to `value`, or to `NULL` if `value` is nil.
+  ///
+  /// `value` is often runtime data, so a nil here is not treated as a programmer error. The
+  /// database enforces `NOT NULL`, and reports a violation as an error the caller can handle.
+  public func set(_ value: T?) -> UpdateAssignment {
+    guard let value else {
+      return UpdateAssignment(column: name, value: .literal(.null))
+    }
+
+    return set(value)
+  }
+
   public func set(_ expression: Expression) -> UpdateAssignment {
     UpdateAssignment(column: name, value: expression)
   }

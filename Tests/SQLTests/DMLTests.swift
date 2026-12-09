@@ -196,4 +196,54 @@ struct DMLTests {
         == "INSERT INTO \"users\" (\"id\", \"name\", \"age\") VALUES (1, 'Biao', 18) ON CONFLICT (\"id\") DO UPDATE SET \"name\" = excluded.\"name\", \"age\" = excluded.\"age\""
     )
   }
+
+  @Test("NULL renders in inserts, updates, and upserts")
+  func testNullRendering() async throws {
+    let users = TableSchema(
+      name: "users",
+      columns: [Column<Int>(name: "id").notNull(), Column<String>(name: "notes")],
+      primaryKey: ["id"]
+    )
+    let notes = Column<String>(name: "notes")
+    let renderer = SQLRenderer()
+
+    #expect(
+      renderer.render(users.insert([.integer(1), .null]))
+        == "INSERT INTO \"users\" (\"id\", \"notes\") VALUES (1, NULL)"
+    )
+    #expect(
+      renderer.render(users.update(assignments: [notes.set(nil)]))
+        == "UPDATE \"users\" SET \"notes\" = NULL"
+    )
+    #expect(
+      renderer.render(
+        users.insert([.integer(1), .text("x")])
+          .onConflictUpdate(columns: ["id"], assignments: [notes.set(nil)])
+      )
+        == "INSERT INTO \"users\" (\"id\", \"notes\") VALUES (1, 'x') ON CONFLICT (\"id\") DO UPDATE SET \"notes\" = NULL"
+    )
+  }
+
+  @Test("set picks the value or NULL from an optional")
+  func testSetWithOptional() async throws {
+    let notes = Column<String>(name: "notes")
+    let present: String? = "hello"
+    let missing: String? = nil
+
+    #expect(notes.set(present) == notes.set("hello"))
+    #expect(notes.set(present).value == .literal(.text("hello")))
+    #expect(notes.set(missing).value == .literal(.null))
+    #expect(notes.set(nil).value == .literal(.null))
+  }
+
+  @Test("A NOT NULL column renders optionals without stopping, leaving the check to the database")
+  func testSetOptionalOnNotNullColumn() async throws {
+    let name = Column<String>(name: "name").notNull()
+    let present: String? = "hello"
+    let missing: String? = nil
+
+    #expect(name.set(present).value == .literal(.text("hello")))
+    #expect(name.set(missing).value == .literal(.null))
+    #expect(name.set(nil).value == .literal(.null))
+  }
 }
