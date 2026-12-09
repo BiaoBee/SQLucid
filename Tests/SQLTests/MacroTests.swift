@@ -30,6 +30,17 @@ struct MacroTests {
     let ignored: Bool
   }
 
+  @SQL.Schema(name: "qualified")
+  struct Qualified {
+    @SQL.Column(.primaryKey) let id: Int
+  }
+
+  @Test("Module-qualified attributes are recognized")
+  func testModuleQualifiedAttributes() async throws {
+    #expect(Qualified.schema.columns.count == 1)
+    #expect(Qualified.schema.primaryKey == ["id"])
+  }
+
   @Test("Schema and columns are generated from model properties")
   func testGeneratedSchemaAndColumns() async throws {
     #expect(User.schema.name == "users")

@@ -7,22 +7,82 @@
 
 import Foundation
 import SwiftDiagnostics
+import SwiftParser
 import SwiftSyntax
 import SwiftSyntaxMacros
 
+extension AttributeSyntax {
+  /// The attribute's name without any module qualifier, so `@SQL.Column` reads as `Column`.
+  var baseName: String {
+    attributeName.as(MemberTypeSyntax.self)?.name.text ?? attributeName.trimmedDescription
+  }
+}
+
+extension VariableDeclSyntax {
+  var isStatic: Bool {
+    modifiers.contains { $0.name.tokenKind == .keyword(.static) }
+  }
+}
+
+extension PatternBindingSyntax {
+  /// True for `get`/`set` accessors. Observers such as `didSet` still have stored backing.
+  var isComputed: Bool {
+    guard let accessorBlock else {
+      return false
+    }
+
+    switch accessorBlock.accessors {
+    case .getter:
+      return true
+    case .accessors(let accessors):
+      return accessors.contains { accessor in
+        accessor.accessorSpecifier.tokenKind != .keyword(.willSet)
+          && accessor.accessorSpecifier.tokenKind != .keyword(.didSet)
+      }
+    }
+  }
+}
+
 func unwrappedType(from type: TypeSyntax) -> (String, Bool) {
-  let trimmed = type.trimmedDescription
-
-  if trimmed.hasSuffix("?") || trimmed.hasSuffix("!") {
-    return (String(trimmed.dropLast()), true)
+  if let optional = type.as(OptionalTypeSyntax.self) {
+    return (optional.wrappedType.trimmedDescription, true)
   }
 
-  if trimmed.hasPrefix("Optional<"), trimmed.hasSuffix(">") {
-    let inner = trimmed.dropFirst("Optional<".count).dropLast()
-    return (String(inner), true)
+  if let optional = type.as(ImplicitlyUnwrappedOptionalTypeSyntax.self) {
+    return (optional.wrappedType.trimmedDescription, true)
   }
 
-  return (trimmed, false)
+  var genericClause: GenericArgumentClauseSyntax?
+  if let identifier = type.as(IdentifierTypeSyntax.self), identifier.name.text == "Optional" {
+    genericClause = identifier.genericArgumentClause
+  } else if let member = type.as(MemberTypeSyntax.self),
+    member.baseType.trimmedDescription == "Swift",
+    member.name.text == "Optional"
+  {
+    genericClause = member.genericArgumentClause
+  }
+
+  if let argument = genericClause?.arguments.first {
+    return (argument.argument.trimmedDescription, true)
+  }
+
+  return (type.trimmedDescription, false)
+}
+
+/// Rejects the type spellings that can never be a column, so the user gets this message rather
+/// than errors about generated code. Named types are left for the compiler to check against
+/// `SQLRepresentable`, because the macro cannot see their conformances.
+func validateColumnType(_ typeName: String, at node: Syntax) throws {
+  if typeName.hasSuffix("?") || typeName.hasSuffix("!") || typeName.hasPrefix("Optional<") {
+    throw macroError("@Column does not support nested optional types", at: node)
+  }
+
+  if typeName.hasPrefix("[") || typeName.hasPrefix("(") {
+    throw macroError(
+      "@Column does not support type '\(typeName)': column types must conform to SQLRepresentable",
+      at: node
+    )
+  }
 }
 
 func accessModifierPrefix(from modifiers: DeclModifierListSyntax) -> String {
@@ -48,31 +108,23 @@ struct MacroErrorMessage: DiagnosticMessage {
   var severity: DiagnosticSeverity { .error }
 }
 
-func macroError(
-  _ message: String,
-  at node: Syntax,
-  context: some MacroExpansionContext
-) -> MacroExpansionErrorMessage {
-  context.diagnose(Diagnostic(node: node, message: MacroErrorMessage(message: message)))
-  return MacroExpansionErrorMessage(message)
+func macroError(_ message: String, at node: Syntax) -> DiagnosticsError {
+  DiagnosticsError(
+    diagnostics: [Diagnostic(node: node, message: MacroErrorMessage(message: message))]
+  )
 }
 
 func validateDefaultExpression(
   _ expression: String,
   for typeName: String,
   isOptional: Bool,
-  sourceNode: Syntax,
-  context: some MacroExpansionContext
+  sourceNode: Syntax
 ) throws {
   let normalizedType = normalizedTypeName(typeName)
 
   if expression == "nil" {
     guard isOptional else {
-      throw macroError(
-        "default nil is only valid for optional properties",
-        at: sourceNode,
-        context: context
-      )
+      throw macroError("default nil is only valid for optional properties", at: sourceNode)
     }
     return
   }
@@ -80,35 +132,19 @@ func validateDefaultExpression(
   switch normalizedType {
   case "String":
     guard expression.hasPrefix("\"") || expression.hasPrefix("#\"") else {
-      throw macroError(
-        "default for String must be a string literal",
-        at: sourceNode,
-        context: context
-      )
+      throw macroError("default for String must be a string literal", at: sourceNode)
     }
   case "Bool":
     guard expression == "true" || expression == "false" else {
-      throw macroError(
-        "default for Bool must be true or false",
-        at: sourceNode,
-        context: context
-      )
+      throw macroError("default for Bool must be true or false", at: sourceNode)
     }
   case "Int":
     guard isIntegerLiteral(expression) else {
-      throw macroError(
-        "default for Int must be an integer literal",
-        at: sourceNode,
-        context: context
-      )
+      throw macroError("default for Int must be an integer literal", at: sourceNode)
     }
   case "Double":
     guard isDoubleLiteral(expression) else {
-      throw macroError(
-        "default for Double must be a numeric literal",
-        at: sourceNode,
-        context: context
-      )
+      throw macroError("default for Double must be a numeric literal", at: sourceNode)
     }
   default:
     break
@@ -139,14 +175,10 @@ func boolLiteralValue(_ expression: ExprSyntax) -> Bool? {
   return literal.literal.tokenKind == .keyword(.true)
 }
 
+/// The literal's value, or nil if it isn't a plain string literal (for example, if it has
+/// interpolation).
 func stringLiteralValue(_ expression: ExprSyntax) -> String? {
-  guard let literal = expression.as(StringLiteralExprSyntax.self) else {
-    return nil
-  }
-
-  return literal.segments.compactMap { segment in
-    segment.as(StringSegmentSyntax.self)?.content.text
-  }.joined()
+  expression.as(StringLiteralExprSyntax.self)?.representedLiteralValue
 }
 
 func swiftStringLiteral(_ value: String) -> String {

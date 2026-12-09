@@ -5,6 +5,7 @@
 //  Created by Biao Luo on 23/04/2026.
 //
 
+import Foundation
 import SwiftSyntax
 import SwiftSyntaxMacros
 
@@ -19,29 +20,34 @@ func parseOptions(from node: AttributeSyntax) throws -> SchemaOptions {
     switch argument.label?.text {
     case "name":
       guard let value = stringLiteralValue(argument.expression) else {
-        throw MacroExpansionErrorMessage("@Schema name must be a string literal")
+        throw macroError("@Schema name must be a string literal", at: Syntax(argument.expression))
       }
       options.name = value
     case "primaryKey":
       guard let array = argument.expression.as(ArrayExprSyntax.self) else {
-        throw MacroExpansionErrorMessage("@Schema primaryKey must be an array literal")
+        throw macroError(
+          "@Schema primaryKey must be an array literal",
+          at: Syntax(argument.expression)
+        )
       }
 
       options.primaryKey = try array.elements.map { element in
         guard let value = stringLiteralValue(element.expression) else {
-          throw MacroExpansionErrorMessage("@Schema primaryKey elements must be string literals")
+          throw macroError(
+            "@Schema primaryKey elements must be string literals",
+            at: Syntax(element.expression)
+          )
         }
         return value
       }
     case "ifNotExists":
       guard let value = boolLiteralValue(argument.expression) else {
-        throw MacroExpansionErrorMessage("@Schema ifNotExists must be a boolean literal")
+        throw macroError(
+          "@Schema ifNotExists must be a boolean literal",
+          at: Syntax(argument.expression)
+        )
       }
       options.ifNotExists = value
-    case nil:
-      if options.name == nil, let value = stringLiteralValue(argument.expression) {
-        options.name = value
-      }
     default:
       continue
     }
@@ -50,10 +56,7 @@ func parseOptions(from node: AttributeSyntax) throws -> SchemaOptions {
   return options
 }
 
-func storedColumns(
-  in structDecl: StructDeclSyntax,
-  context: some MacroExpansionContext
-) throws -> [StoredColumn] {
+func storedColumns(in structDecl: StructDeclSyntax) throws -> [StoredColumn] {
   var columns: [StoredColumn] = []
   var seenColumnNames = Set<String>()
 
@@ -62,37 +65,43 @@ func storedColumns(
       continue
     }
 
-    if variable.modifiers.contains(where: { $0.name.tokenKind == .keyword(.static) }) {
+    let attributes = variable.attributes.compactMap { $0.as(AttributeSyntax.self) }
+    let attributeFlags = try attributeFlags(from: attributes)
+
+    // ColumnMacro reports @Column on a static, computed, or tuple property.
+    guard attributeFlags.included, !variable.isStatic else {
       continue
     }
 
+    let sourceNode = attributeFlags.sourceNode ?? Syntax(variable)
+
     for binding in variable.bindings {
-      guard binding.accessorBlock == nil else {
+      guard !binding.isComputed,
+        let identifier = binding.pattern.as(IdentifierPatternSyntax.self)
+      else {
         continue
       }
 
-      guard let identifier = binding.pattern.as(IdentifierPatternSyntax.self) else {
-        continue
+      // A backticked property such as `order` maps to the SQL column "order".
+      let propertyName = identifier.identifier.text
+      let unescapedName = propertyName.replacingOccurrences(of: "`", with: "")
+
+      guard unescapedName != "schema" else {
+        throw macroError(
+          "a @Column property cannot be named 'schema': @Schema generates a static member with that name",
+          at: sourceNode
+        )
       }
 
       guard let typeAnnotation = binding.typeAnnotation else {
-        throw MacroExpansionErrorMessage("@Schema properties must declare a type")
+        throw macroError("@Column properties must declare a type", at: Syntax(binding))
       }
 
       let (typeName, isOptional) = unwrappedType(from: typeAnnotation.type)
-      let attributes = variable.attributes.compactMap { $0.as(AttributeSyntax.self) }
-      let attributeFlags = attributeFlags(from: attributes)
-
-      guard attributeFlags.included else {
-        continue
-      }
+      try validateColumnType(typeName, at: Syntax(typeAnnotation.type))
 
       if attributeFlags.isPrimaryKey && attributeFlags.isNullable {
-        throw macroError(
-          "@Column cannot be both primaryKey and nullable",
-          at: attributeFlags.sourceNode ?? Syntax(variable),
-          context: context
-        )
+        throw macroError("@Column cannot be both primaryKey and nullable", at: sourceNode)
       }
 
       if let defaultExpression = attributeFlags.defaultExpression {
@@ -100,31 +109,28 @@ func storedColumns(
           defaultExpression,
           for: typeName,
           isOptional: isOptional,
-          sourceNode: attributeFlags.sourceNode ?? Syntax(variable),
-          context: context
+          sourceNode: sourceNode
         )
       }
 
-      let columnName = attributeFlags.explicitName ?? identifier.identifier.text
+      let columnName = attributeFlags.explicitName ?? unescapedName
       if !seenColumnNames.insert(columnName).inserted {
-        throw macroError(
-          "duplicate column name '\(columnName)'",
-          at: attributeFlags.sourceNode ?? Syntax(variable),
-          context: context
-        )
+        throw macroError("duplicate column name '\(columnName)'", at: sourceNode)
       }
 
       columns.append(
         StoredColumn(
-          propertyName: identifier.identifier.text,
+          propertyName: propertyName,
           columnName: columnName,
           type: typeName,
-          wrappedType: typeName,
           isOptional: isOptional,
           isNullable: attributeFlags.isNullable,
           isUnique: attributeFlags.isUnique,
           isPrimaryKey: attributeFlags.isPrimaryKey,
-          defaultExpression: attributeFlags.defaultExpression
+          // A nil default is the same as having no default: the column is NULL when omitted.
+          defaultExpression: attributeFlags.defaultExpression == "nil"
+            ? nil : attributeFlags.defaultExpression,
+          sourceNode: sourceNode
         )
       )
     }
@@ -133,44 +139,42 @@ func storedColumns(
   return columns
 }
 
-func attributeFlags(from attributes: [AttributeSyntax]) -> AttributeFlags {
+func attributeFlags(from attributes: [AttributeSyntax]) throws -> AttributeFlags {
   var flags = AttributeFlags()
 
-  for attribute in attributes {
-    let name = attribute.attributeName.trimmedDescription
+  for attribute in attributes where attribute.baseName == "Column" {
+    flags.included = true
+    flags.sourceNode = Syntax(attribute)
 
-    switch name {
-    case "Column":
-      flags.included = true
-      flags.sourceNode = Syntax(attribute)
-      if let arguments = attribute.arguments?.as(LabeledExprListSyntax.self) {
-        for argument in arguments {
-          switch argument.label?.text {
-          case "name":
-            flags.explicitName = stringLiteralValue(argument.expression)
-          case "default":
-            flags.defaultExpression = argument.expression.trimmedDescription
-          case nil:
-            applyColumnFlag(argument.expression, to: &flags)
-          default:
-            continue
-          }
-        }
-      }
-    default:
+    guard let arguments = attribute.arguments?.as(LabeledExprListSyntax.self) else {
       continue
+    }
+
+    for argument in arguments {
+      switch argument.label?.text {
+      case "name":
+        guard let name = stringLiteralValue(argument.expression) else {
+          throw macroError(
+            "@Column name must be a string literal",
+            at: Syntax(argument.expression)
+          )
+        }
+        flags.explicitName = name
+      case "default":
+        flags.defaultExpression = argument.expression.trimmedDescription
+      case nil:
+        try applyColumnFlag(argument.expression, to: &flags)
+      default:
+        continue
+      }
     }
   }
 
   return flags
 }
 
-func applyColumnFlag(_ expression: ExprSyntax, to flags: inout AttributeFlags) {
-  guard let flag = columnFlagName(from: expression) else {
-    return
-  }
-
-  switch flag {
+func applyColumnFlag(_ expression: ExprSyntax, to flags: inout AttributeFlags) throws {
+  switch expression.as(MemberAccessExprSyntax.self)?.declName.baseName.text {
   case "primaryKey":
     flags.isPrimaryKey = true
   case "unique":
@@ -178,18 +182,9 @@ func applyColumnFlag(_ expression: ExprSyntax, to flags: inout AttributeFlags) {
   case "nullable":
     flags.isNullable = true
   default:
-    break
+    throw macroError(
+      "@Column flags must be written directly: .primaryKey, .unique, or .nullable",
+      at: Syntax(expression)
+    )
   }
-}
-
-func columnFlagName(from expression: ExprSyntax) -> String? {
-  if let member = expression.as(MemberAccessExprSyntax.self) {
-    return member.declName.baseName.text
-  }
-
-  if let decl = expression.as(DeclReferenceExprSyntax.self) {
-    return decl.baseName.text
-  }
-
-  return nil
 }

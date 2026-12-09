@@ -16,13 +16,14 @@ struct SchemaOptions {
 struct StoredColumn {
   let propertyName: String
   let columnName: String
+  /// The Swift type of the column, without any optional wrapper.
   let type: String
-  let wrappedType: String
   let isOptional: Bool
   let isNullable: Bool
   let isUnique: Bool
   let isPrimaryKey: Bool
   let defaultExpression: String?
+  let sourceNode: Syntax
 }
 
 struct AttributeFlags {

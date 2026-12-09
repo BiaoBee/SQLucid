@@ -6,7 +6,7 @@ The project models SQL as Swift types instead of raw strings, with a macro-drive
 
 ## Status
 
-This repository is a work in progress and is not ready to be used yet. The API, DSL, schema model, and renderer are still evolving.
+This repository is a work in progress and is not ready to be used yet. It can already build schemas, predicates, and SQLite DDL and DML statements, but the API, DSL, schema model, and renderer are still evolving.
 
 ## Goals
 
@@ -112,12 +112,12 @@ Example:
 @Column(default: true) let active: Bool
 ```
 
-For composite primary keys, use the `@Schema(primaryKey:)` escape hatch:
+For composite primary keys, use the `@Schema(primaryKey:)` escape hatch. It takes SQL column names, and replaces `.primaryKey` on individual columns:
 
 ```swift
 @Schema(primaryKey: ["user_id", "role"])
 struct Membership {
-    @Column let userId: Int
+    @Column(name: "user_id") let userId: Int
     @Column let role: String
 }
 ```
@@ -345,10 +345,6 @@ Natural next steps for the project are:
 - migration and schema diff support
 - broader query support such as ordering, pagination, and grouping
 - renderer abstraction for additional SQL dialects
-
-## Status
-
-The project already works as a small typed SQL DSL for schema definition, predicates, SQLite DDL, and SQLite DML. The current emphasis is on making the API clean and composable before broadening the SQL surface area.
 
 ## License
 

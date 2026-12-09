@@ -25,6 +25,8 @@ let package = Package(
     .macro(
       name: "SQLMacrosPlugin",
       dependencies: [
+        .product(name: "SwiftDiagnostics", package: "swift-syntax"),
+        .product(name: "SwiftParser", package: "swift-syntax"),
         .product(name: "SwiftSyntax", package: "swift-syntax"),
         .product(name: "SwiftSyntaxBuilder", package: "swift-syntax"),
         .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
@@ -38,6 +40,15 @@ let package = Package(
     .testTarget(
       name: "SQLTests",
       dependencies: ["SQL"]
+    ),
+    .testTarget(
+      name: "SQLMacrosPluginTests",
+      dependencies: [
+        "SQLMacrosPlugin",
+        .product(name: "SwiftSyntaxMacroExpansion", package: "swift-syntax"),
+        .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
+        .product(name: "SwiftSyntaxMacrosGenericTestSupport", package: "swift-syntax"),
+      ]
     ),
   ]
 )
