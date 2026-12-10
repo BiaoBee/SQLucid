@@ -178,7 +178,11 @@ public struct SQLRenderer {
     render(select.query)
   }
 
-  public func render(_ expression: Expression) -> String {
+  public func render(_ selectable: some Selectable) -> String {
+    render(selectable.node)
+  }
+
+  func render(_ expression: Expression) -> String {
     switch expression {
     case .column(let name):
       return renderIdentifier(name)

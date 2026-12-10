@@ -8,9 +8,9 @@
 import Foundation
 
 public enum SelectClause: Sendable {
-  case columns([Expression])
+  case columns([AnySQLExpression])
   case from(TableSource)
-  case whereClause(Expression)
+  case whereClause(AnySQLExpression)
 }
 
 public protocol SelectClauseConvertible: Sendable {
@@ -30,32 +30,36 @@ public enum SelectBuilder {
 
 @resultBuilder
 public enum SelectItemBuilder {
-  public static func buildBlock(_ components: Expression...) -> [Expression] {
+  public static func buildBlock(_ components: AnySQLExpression...) -> [AnySQLExpression] {
     components
   }
 
-  public static func buildExpression(_ expression: some Selectable) -> Expression {
-    expression.selectionExpression
+  public static func buildExpression(_ expression: some Selectable) -> AnySQLExpression {
+    expression.sqlExpression
   }
 }
 
 @resultBuilder
 public enum PredicateBuilder {
-  public static func buildBlock(_ components: Expression...) -> Expression {
+  public static func buildBlock(_ components: AnySQLExpression...) -> AnySQLExpression {
     guard let first = components.first else {
       preconditionFailure("Where requires at least one predicate")
     }
 
     return components.dropFirst().reduce(first) { partial, expression in
-      partial && expression
+      AnySQLExpression(.and(partial.node, expression.node))
     }
+  }
+
+  public static func buildExpression(_ condition: some SQLOperand<Bool>) -> AnySQLExpression {
+    condition.sqlExpression
   }
 }
 
 public struct Columns: SelectClauseConvertible, Sendable {
-  let items: [Expression]
+  let items: [AnySQLExpression]
 
-  public init(@SelectItemBuilder _ content: () -> [Expression]) {
+  public init(@SelectItemBuilder _ content: () -> [AnySQLExpression]) {
     self.items = content()
   }
 
@@ -81,9 +85,9 @@ public struct From: SelectClauseConvertible, Sendable {
 }
 
 public struct Where: SelectClauseConvertible, Sendable {
-  let expression: Expression
+  let expression: AnySQLExpression
 
-  public init(@PredicateBuilder _ content: () -> Expression) {
+  public init(@PredicateBuilder _ content: () -> AnySQLExpression) {
     self.expression = content()
   }
 
@@ -105,13 +109,13 @@ public struct Select: Sendable {
       switch clause {
       case .columns(let items):
         precondition(selectedItems == nil, "Select supports exactly one Columns clause")
-        selectedItems = items
+        selectedItems = items.map(\.node)
       case .from(let source):
         precondition(from == nil, "Select supports exactly one From clause")
         from = source
       case .whereClause(let expression):
         precondition(whereClause == nil, "Select supports at most one Where clause")
-        whereClause = expression
+        whereClause = expression.node
       }
     }
 

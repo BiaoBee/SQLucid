@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import SQL
@@ -10,7 +11,7 @@ struct ExpressionASTTests {
     let expression = age > 18
 
     #expect(
-      expression
+      expression.node
         == .comparison(.greaterThan, .column("age"), .literal(.integer(18)))
     )
   }
@@ -23,7 +24,7 @@ struct ExpressionASTTests {
     let expression = (age > 18) && (active == true)
 
     #expect(
-      expression
+      expression.node
         == .and(
           .comparison(.greaterThan, .column("age"), .literal(.integer(18))),
           .comparison(.equals, .column("active"), .literal(.boolean(true)))
@@ -39,7 +40,7 @@ struct ExpressionASTTests {
     let expression = age >= minimumAge
 
     #expect(
-      expression
+      expression.node
         == .comparison(.greaterThanOrEqual, .column("age"), .column("minimum_age"))
     )
   }
@@ -50,25 +51,26 @@ struct ExpressionASTTests {
     let name = Column<String>(name: "name")
     let nickname = Column<String>(name: "nickname")
 
-    #expect(age.isNull == .isNull(.column("age")))
-    #expect(age.isNotNull == .isNotNull(.column("age")))
+    #expect(age.isNull.node == .isNull(.column("age")))
+    #expect(age.isNotNull.node == .isNotNull(.column("age")))
     #expect(
-      age.between(18, 30)
+      age.between(18, 30).node
         == .between(
           .column("age"), lower: .literal(.integer(18)), upper: .literal(.integer(30)),
           negated: false))
     #expect(
-      age.isIn([18, 21, 30])
+      age.isIn([18, 21, 30]).node
         == .membership(
           .inList, .column("age"),
           [.literal(.integer(18)), .literal(.integer(21)), .literal(.integer(30))]))
     #expect(
-      age.isNotIn([17, 19])
+      age.isNotIn([17, 19]).node
         == .membership(
           .notInList, .column("age"), [.literal(.integer(17)), .literal(.integer(19))]))
-    #expect(name.like("%Biao%") == .patternMatch(.like, .column("name"), .literal(.text("%Biao%"))))
     #expect(
-      nickname.notLike("admin_%")
+      name.like("%Biao%").node == .patternMatch(.like, .column("name"), .literal(.text("%Biao%"))))
+    #expect(
+      nickname.notLike("admin_%").node
         == .patternMatch(.notLike, .column("nickname"), .literal(.text("admin_%"))))
   }
 }
@@ -123,15 +125,18 @@ struct FunctionCallTests {
     let age = Column<Int>(name: "age")
 
     #expect(
-      name.lower() == .functionCall(.init(name: .lower, arguments: [.expression(.column("name"))])))
+      name.lower().node
+        == .functionCall(.init(name: .lower, arguments: [.expression(.column("name"))])))
     #expect(
-      name.upper() == .functionCall(.init(name: .upper, arguments: [.expression(.column("name"))])))
+      name.upper().node
+        == .functionCall(.init(name: .upper, arguments: [.expression(.column("name"))])))
     #expect(
-      name.length()
+      name.length().node
         == .functionCall(.init(name: .length, arguments: [.expression(.column("name"))])))
-    #expect(age.abs() == .functionCall(.init(name: .abs, arguments: [.expression(.column("age"))])))
     #expect(
-      name.lower().coalesce(with: nickname.lower())
+      age.abs().node == .functionCall(.init(name: .abs, arguments: [.expression(.column("age"))])))
+    #expect(
+      name.lower().coalesce(with: nickname.lower()).node
         == .functionCall(
           .init(
             name: .coalesce,
@@ -144,9 +149,10 @@ struct FunctionCallTests {
           )
         )
     )
-    #expect(Expression.countAll() == .functionCall(.init(name: .count, arguments: [.star])))
+    #expect(COUNT(*).node == .functionCall(.init(name: .count, arguments: [.star])))
     #expect(
-      age.count() == .functionCall(.init(name: .count, arguments: [.expression(.column("age"))])))
+      age.count().node
+        == .functionCall(.init(name: .count, arguments: [.expression(.column("age"))])))
   }
 
   @Test("Function calls render correctly")
@@ -155,15 +161,11 @@ struct FunctionCallTests {
     let nickname = Column<String>(name: "nickname")
     let age = Column<Int>(name: "age")
 
-    let comparedExpression = Expression.comparison(
-      .equals,
-      name.lower().coalesce(with: nickname.lower()),
-      Expression.literal(.text("biao")).lower()
-    )
+    let comparedExpression = name.lower().coalesce(with: nickname.lower()) == "biao"
 
     let lowerRendered = SQLRenderer().render(name.lower())
     let coalesceRendered = SQLRenderer().render(name.lower().coalesce(with: nickname.lower()))
-    let countRendered = SQLRenderer().render(Expression.countAll())
+    let countRendered = SQLRenderer().render(COUNT(*))
     let absRendered = SQLRenderer().render(age.abs())
     let comparedRendered = SQLRenderer().render(comparedExpression)
 
@@ -171,6 +173,151 @@ struct FunctionCallTests {
     #expect(coalesceRendered == "COALESCE(LOWER(\"name\"), LOWER(\"nickname\"))")
     #expect(countRendered == "COUNT(*)")
     #expect(absRendered == "ABS(\"age\")")
-    #expect(comparedRendered == "(COALESCE(LOWER(\"name\"), LOWER(\"nickname\")) = LOWER('biao'))")
+    #expect(comparedRendered == "(COALESCE(LOWER(\"name\"), LOWER(\"nickname\")) = 'biao')")
+  }
+}
+
+@Suite("Typed Expressions")
+struct TypedExpressionTests {
+  let age = Column<Int>(name: "age")
+  let name = Column<String>(name: "name")
+  let nickname = Column<String>(name: "nickname")
+  let active = Column<Bool>(name: "active")
+  let score = Column<Double>(name: "score")
+
+  func sql(_ selectable: some Selectable) -> String {
+    SQLRenderer().render(selectable)
+  }
+
+  @Test("Expressions compare with values, columns, and other expressions")
+  func testExpressionComparisons() {
+    #expect(sql(name.upper() == "A") == "(UPPER(\"name\") = 'A')")
+    #expect(sql(name.upper() != nickname) == "(UPPER(\"name\") <> \"nickname\")")
+    #expect(sql(name.upper() == nickname.upper()) == "(UPPER(\"name\") = UPPER(\"nickname\"))")
+    #expect(sql(name == nickname.lower()) == "(\"name\" = LOWER(\"nickname\"))")
+    #expect(sql(age.count() > 1) == "(COUNT(\"age\") > 1)")
+    #expect(sql(age.sum() >= age.max()) == "(SUM(\"age\") >= MAX(\"age\"))")
+    #expect(sql(name.length() < 5) == "(LENGTH(\"name\") < 5)")
+    #expect(sql(name.length() <= age) == "(LENGTH(\"name\") <= \"age\")")
+  }
+
+  @Test("Predicates work on expressions as well as columns")
+  func testPredicatesOnExpressions() {
+    #expect(sql(name.lower().like("a%")) == "(LOWER(\"name\") LIKE 'a%')")
+    #expect(sql(name.lower().notLike("a%")) == "(LOWER(\"name\") NOT LIKE 'a%')")
+    #expect(sql(name.lower().isNull) == "(LOWER(\"name\") IS NULL)")
+    #expect(sql(name.lower().isIn(["a"])) == "(LOWER(\"name\") IN ('a'))")
+    #expect(sql(name.length().between(1, 2)) == "(LENGTH(\"name\") BETWEEN 1 AND 2)")
+  }
+
+  @Test("Predicates take columns and expressions as well as values")
+  func testPredicatesTakeOperands() {
+    #expect(sql(name.like(nickname)) == "(\"name\" LIKE \"nickname\")")
+    #expect(sql(name.notLike(nickname.lower())) == "(\"name\" NOT LIKE LOWER(\"nickname\"))")
+    #expect(
+      sql(age.between(name.length(), age.max()))
+        == "(\"age\" BETWEEN LENGTH(\"name\") AND MAX(\"age\"))")
+    #expect(sql(age.notBetween(1, 2)) == "(\"age\" NOT BETWEEN 1 AND 2)")
+    #expect(
+      sql(age.notBetween(age, name.length()))
+        == "(\"age\" NOT BETWEEN \"age\" AND LENGTH(\"name\"))")
+    #expect(
+      sql(age.isIn([name.length(), age.abs()])) == "(\"age\" IN (LENGTH(\"name\"), ABS(\"age\")))")
+    #expect(sql(age.isNotIn([age])) == "(\"age\" NOT IN (\"age\"))")
+    #expect(sql(age.isIn([1, 2])) == "(\"age\" IN (1, 2))")
+    #expect(sql(Column<Data>(name: "body").length()) == "LENGTH(\"body\")")
+  }
+
+  @Test("Different numeric types compare with each other")
+  func testMixedNumericComparisons() {
+    #expect(sql(age.avg() > age) == "(AVG(\"age\") > \"age\")")
+    #expect(sql(score >= age) == "(\"score\" >= \"age\")")
+    #expect(sql(age.count() != score.max()) == "(COUNT(\"age\") <> MAX(\"score\"))")
+  }
+
+  @Test("Functions and predicates have the result types users see")
+  func testResultTypes() {
+    // These annotations are the test: a changed result type fails to compile.
+    let doubles: [SQLExpression<Double>] = [
+      age.avg(), score.avg(), score.sum(), score.abs(), score.min(), score.max(),
+    ]
+    let ints: [SQLExpression<Int>] = [
+      age.sum(), age.abs(), age.min(), age.max(), age.count(), name.count(), name.length(),
+      Column<Data>(name: "body").length(), COUNT(*),
+    ]
+    let strings: [SQLExpression<String>] = [
+      name.lower(), name.upper(), name.coalesce(with: "x"), name.coalesce(with: nickname),
+      name.min(),
+    ]
+    let conditions: [SQLExpression<Bool>] = [
+      age == 1, age == age, age == score, name.like("a"), name.like(nickname), age.between(1, 2),
+      age.notBetween(age, age), age.isIn([1]), age.isIn([age]), age.isNull, active && active,
+      !active, active.coalesce(with: false),
+    ]
+
+    #expect(doubles.count == 6 && ints.count == 9 && strings.count == 5 && conditions.count == 13)
+  }
+
+  @Test("Function results can be used as inputs to further functions")
+  func testNestedFunctions() {
+    #expect(sql(name.lower().upper()) == "UPPER(LOWER(\"name\"))")
+    #expect(sql(name.length().abs()) == "ABS(LENGTH(\"name\"))")
+    #expect(sql(name.length().sum()) == "SUM(LENGTH(\"name\"))")
+    #expect(sql(score.avg()) == "AVG(\"score\")")
+    #expect(sql(score.abs()) == "ABS(\"score\")")
+    #expect(sql(age.min()) == "MIN(\"age\")")
+  }
+
+  @Test("Boolean columns combine with conditions")
+  func testBooleanColumns() {
+    #expect(sql(active && age > 1) == "(\"active\" AND (\"age\" > 1))")
+    #expect(sql(age > 1 || active) == "((\"age\" > 1) OR \"active\")")
+    #expect(sql(!active) == "(NOT \"active\")")
+  }
+
+  @Test("coalesce accepts values, columns, and expressions")
+  func testCoalesce() {
+    #expect(sql(name.coalesce(with: "x")) == "COALESCE(\"name\", 'x')")
+    #expect(sql(name.coalesce(with: nickname)) == "COALESCE(\"name\", \"nickname\")")
+    #expect(
+      sql(name.coalesce(with: nickname.lower())) == "COALESCE(\"name\", LOWER(\"nickname\"))")
+    #expect(sql(name.lower().coalesce(with: "x")) == "COALESCE(LOWER(\"name\"), 'x')")
+  }
+
+  @Test("Chained coalesce calls mix fallbacks into one COALESCE, in order")
+  func testChainedCoalesce() {
+    #expect(
+      sql(name.coalesce(with: nickname).coalesce(with: "x"))
+        == "COALESCE(\"name\", \"nickname\", 'x')")
+    #expect(
+      sql(name.coalesce(with: "x").coalesce(with: nickname.upper()).coalesce(with: "y"))
+        == "COALESCE(\"name\", 'x', UPPER(\"nickname\"), 'y')")
+    // Only the receiver is merged: a COALESCE used as a fallback stays nested.
+    #expect(
+      sql(name.coalesce(with: nickname.coalesce(with: "x")))
+        == "COALESCE(\"name\", COALESCE(\"nickname\", 'x'))")
+    // A function of a COALESCE is not a COALESCE, so it isn't merged.
+    #expect(
+      sql(name.coalesce(with: "x").lower().coalesce(with: "y"))
+        == "COALESCE(LOWER(COALESCE(\"name\", 'x')), 'y')")
+  }
+
+  @Test("set and where accept any operand of the right type")
+  func testStatementsTakeOperands() {
+    let users = TableSchema(name: "users", columns: [age, name, active])
+    let renderer = SQLRenderer()
+
+    #expect(
+      renderer.render(users.update(assignments: [age.set(name.length())], where: active))
+        == "UPDATE \"users\" SET \"age\" = LENGTH(\"name\") WHERE \"active\""
+    )
+    #expect(
+      renderer.render(users.delete(where: active)) == "DELETE FROM \"users\" WHERE \"active\"")
+    #expect(renderer.render(users.delete()) == "DELETE FROM \"users\"")
+    #expect(
+      renderer.render(users.update(assignments: [age.set(1)])) == "UPDATE \"users\" SET \"age\" = 1"
+    )
+    #expect(
+      renderer.render(users.select().where(active)) == "SELECT * FROM \"users\" WHERE \"active\"")
   }
 }

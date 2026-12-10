@@ -115,7 +115,7 @@ public struct UpdateStatement: Sendable {
   let whereClause: Expression?
   let mode: UpdateMode
 
-  public init(
+  init(
     table: TableSchema,
     assignments: [UpdateAssignment],
     whereClause: Expression? = nil,
@@ -132,7 +132,7 @@ public struct DeleteStatement: Sendable {
   let table: TableSchema
   let whereClause: Expression?
 
-  public init(table: TableSchema, whereClause: Expression? = nil) {
+  init(table: TableSchema, whereClause: Expression? = nil) {
     self.table = table
     self.whereClause = whereClause
   }
@@ -161,12 +161,12 @@ extension Column where T: SQLRepresentable {
     return set(value)
   }
 
-  public func set(_ expression: Expression) -> UpdateAssignment {
-    UpdateAssignment(column: name, value: expression)
+  public func set<E: SQLOperand>(_ expression: E) -> UpdateAssignment where E.Value == T {
+    UpdateAssignment(column: name, value: expression.node)
   }
 
-  public var excluded: Expression {
-    .excludedColumn(name)
+  public var excluded: SQLExpression<T> {
+    SQLExpression(.excludedColumn(name))
   }
 }
 
@@ -214,20 +214,35 @@ extension TableSchema {
     )
   }
 
+  /// Updates every row. The condition on `update(assignments:where:)` is required, so a missing
+  /// condition can't turn a targeted update into this one.
   public func update(
     assignments: [UpdateAssignment],
-    where whereClause: Expression? = nil,
+    mode: UpdateMode = .update
+  ) -> UpdateStatement {
+    UpdateStatement(table: self, assignments: assignments, whereClause: nil, mode: mode)
+  }
+
+  public func update(
+    assignments: [UpdateAssignment],
+    where condition: some SQLOperand<Bool>,
     mode: UpdateMode = .update
   ) -> UpdateStatement {
     UpdateStatement(
       table: self,
       assignments: assignments,
-      whereClause: whereClause,
+      whereClause: condition.node,
       mode: mode
     )
   }
 
-  public func delete(where whereClause: Expression? = nil) -> DeleteStatement {
-    DeleteStatement(table: self, whereClause: whereClause)
+  /// Deletes every row. The condition on `delete(where:)` is required, so a missing condition
+  /// can't turn a targeted delete into this one.
+  public func delete() -> DeleteStatement {
+    DeleteStatement(table: self, whereClause: nil)
+  }
+
+  public func delete(where condition: some SQLOperand<Bool>) -> DeleteStatement {
+    DeleteStatement(table: self, whereClause: condition.node)
   }
 }

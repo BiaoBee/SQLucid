@@ -141,12 +141,15 @@ Supported expression building currently includes:
 
 - comparisons between `Column<T>` and `T`
 - comparisons between `Column<T>` and `Column<T>`
+- comparisons on computed expressions, such as `name.upper() == "A"`
 - boolean composition with `&&`, `||`, and `!`
 - `IS NULL` / `IS NOT NULL`
 - `IN` / `NOT IN`
 - `BETWEEN`
 - `LIKE` / `NOT LIKE`
-- common SQL function calls such as `LOWER`, `UPPER`, `LENGTH`, `ABS`, `COALESCE`, `COUNT`, `SUM`, `AVG`, `MIN`, and `MAX`
+- common SQL function calls such as `LOWER`, `UPPER`, `LENGTH`, `ABS`, `COALESCE`, `COUNT`, `SUM`, `AVG`, `MIN`, and `MAX`, plus `COUNT(*)`
+
+Expressions carry their SQL result type as `SQLExpression<Value>`, so `name.upper() == 5` and `.where(name)` are compile errors.
 
 ## Building Queries
 

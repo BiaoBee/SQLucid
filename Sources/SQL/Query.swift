@@ -7,8 +7,24 @@
 
 import Foundation
 
+/// Something that can be selected: a column or an expression.
 public protocol Selectable: Sendable {
-  var selectionExpression: Expression { get }
+  var sqlExpression: AnySQLExpression { get }
+}
+
+/// An expression with its value type erased. Its contents are internal to this library.
+public struct AnySQLExpression: Sendable {
+  let node: Expression
+
+  init(_ node: Expression) {
+    self.node = node
+  }
+}
+
+extension Selectable {
+  var node: Expression {
+    sqlExpression.node
+  }
 }
 
 public enum JoinKind: Sendable {
@@ -35,7 +51,7 @@ public struct Query: Sendable {
   let joins: [JoinClause]
   let whereClause: Expression?
 
-  public init(
+  init(
     from: TableSource,
     selectedItems: [Expression] = [],
     joins: [JoinClause] = [],
@@ -50,30 +66,30 @@ public struct Query: Sendable {
   public func selecting(_ items: [any Selectable]) -> Query {
     Query(
       from: from,
-      selectedItems: items.map(\.selectionExpression),
+      selectedItems: items.map(\.node),
       joins: joins,
       whereClause: whereClause
     )
   }
 
-  public func `where`(_ expression: Expression) -> Query {
-    Query(from: from, selectedItems: selectedItems, joins: joins, whereClause: expression)
+  public func `where`(_ condition: some SQLOperand<Bool>) -> Query {
+    Query(from: from, selectedItems: selectedItems, joins: joins, whereClause: condition.node)
   }
 
-  public func join(_ source: TableSource, on expression: Expression) -> Query {
+  public func join(_ source: TableSource, on condition: some SQLOperand<Bool>) -> Query {
     Query(
       from: from,
       selectedItems: selectedItems,
-      joins: joins + [JoinClause(kind: .inner, source: source, on: expression)],
+      joins: joins + [JoinClause(kind: .inner, source: source, on: condition.node)],
       whereClause: whereClause
     )
   }
 
-  public func leftJoin(_ source: TableSource, on expression: Expression) -> Query {
+  public func leftJoin(_ source: TableSource, on condition: some SQLOperand<Bool>) -> Query {
     Query(
       from: from,
       selectedItems: selectedItems,
-      joins: joins + [JoinClause(kind: .left, source: source, on: expression)],
+      joins: joins + [JoinClause(kind: .left, source: source, on: condition.node)],
       whereClause: whereClause
     )
   }

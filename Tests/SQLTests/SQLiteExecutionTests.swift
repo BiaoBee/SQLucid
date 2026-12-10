@@ -81,7 +81,51 @@
       @Column let `default`: String
     }
 
+    /// Rows below, on and above a boundary of 5, then rows with NULLs. `n`, `label` and `x` each
+    /// order the rows the same way against `m`, `alt` and 5.
+    @Schema(name: "samples")
+    struct Sample {
+      @Column(.primaryKey) let id: Int
+      @Column(.nullable) let n: Int
+      @Column(.nullable) let m: Int
+      @Column(.nullable) let x: Double
+      @Column(.nullable) let label: String
+      @Column(.nullable) let alt: String
+      @Column(.nullable) let delta: Int
+    }
+
     private let renderer = SQLRenderer()
+
+    private func makeDatabaseWithSamples() throws -> SQLiteDatabase {
+      let database = try SQLiteDatabase()
+      try database.run(renderer.renderCreateTable(Sample.schema))
+      try database.run(
+        renderer.render(
+          Sample.schema.insert(
+            columns: [
+              Sample.id, Sample.n, Sample.m, Sample.x, Sample.label, Sample.alt, Sample.delta,
+            ],
+            rows: [
+              [
+                .integer(1), .integer(4), .integer(5), .double(4.5), .text("A"), .text("B"),
+                .integer(-3),
+              ],
+              [
+                .integer(2), .integer(5), .integer(5), .double(5), .text("B"), .text("B"),
+                .integer(0),
+              ],
+              [
+                .integer(3), .integer(6), .integer(5), .double(5.5), .text("C"), .text("B"),
+                .integer(3),
+              ],
+              [.integer(4), .null, .integer(5), .null, .null, .null, .null],
+              [.integer(5), .null, .integer(5), .null, .null, .text("B"), .null],
+            ]
+          )
+        )
+      )
+      return database
+    }
 
     private func makeDatabaseWithUsers() throws -> SQLiteDatabase {
       let database = try SQLiteDatabase()
@@ -183,7 +227,7 @@
 
       try database.run(
         renderer.render(
-          User.schema.update(assignments: [User.name.set("Adult")], where: User.age >= 18)))
+          User.schema.update(assignments: [User.name.set("Adult")], where: User.age >= 30)))
       #expect(try database.run("SELECT name FROM users WHERE id = 1") == [["Adult"]])
       #expect(try database.run("SELECT name FROM users WHERE id = 2") == [["Anonymous"]])
 
@@ -199,7 +243,8 @@
             columns: ["id"], assignments: [User.email.set(User.email.excluded)])))
       #expect(try database.run("SELECT email FROM users WHERE id = 1") == [["new@example.com"]])
 
-      try database.run(renderer.render(User.schema.delete(where: User.age < 18)))
+      // Ages are 30 and 17, so both conditions sit on their boundary.
+      try database.run(renderer.render(User.schema.delete(where: User.age <= 17)))
       #expect(try database.run("SELECT id FROM users") == [["1"]])
     }
 
@@ -423,7 +468,7 @@
     func testPredicates() throws {
       let database = try makeDatabaseWithUsers()
 
-      func ids(_ predicate: SQL.Expression) throws -> [[String?]] {
+      func ids(_ predicate: SQLExpression<Bool>) throws -> [[String?]] {
         try database.run(renderer.render(User.schema.select([User.id]).where(predicate)))
       }
 
@@ -433,8 +478,125 @@
       #expect(try ids(User.notes.isNull && (User.id == 1)) == [["1"]])
       #expect(try ids(!(User.id == 1)) == [["2"]])
 
-      let count = User.schema.select([SQL.Expression.countAll()])
+      let count = User.schema.select([COUNT(*)])
       #expect(try database.run(renderer.render(count)) == [["2"]])
+
+      // Comparing computed expressions needs real function results, not only rendered text.
+      #expect(try ids(User.email.upper() == "B@EXAMPLE.COM") == [["2"]])
+      #expect(try ids(User.age.abs() > 20) == [["1"]])
+    }
+
+    @Test("Predicates with column and expression operands evaluate correctly")
+    func testOperandPredicates() throws {
+      let database = try makeDatabaseWithUsers()
+      // Row 3's age equals its id, and sits on the lower bound of [id, LENGTH(email)].
+      try database.run(
+        renderer.render(
+          User.schema.insert(
+            columns: [User.id, User.email, User.age],
+            rows: [[.integer(3), .text("c@example.com"), .integer(3)]])))
+      try database.run(
+        renderer.render(
+          User.schema.update(assignments: [User.notes.set("a%")], where: User.id == 1)))
+      try database.run(
+        renderer.render(
+          User.schema.update(assignments: [User.notes.set("z%")], where: User.id == 2)))
+
+      func ids(_ predicate: SQLExpression<Bool>) throws -> [[String?]] {
+        try database.run(renderer.render(User.schema.select([User.id]).where(predicate)))
+      }
+
+      // Ages are 30, 17 and 3; LENGTH(email) is 13 for every row.
+      #expect(try ids(User.age.between(User.id, User.email.length())) == [["3"]])
+      #expect(try ids(User.age.notBetween(User.id, User.email.length())) == [["1"], ["2"]])
+      #expect(try ids(User.age.notBetween(17, 30)) == [["3"]])
+      #expect(try ids(User.age.isIn([User.id])) == [["3"]])
+      #expect(try ids(User.age.isNotIn([User.id])) == [["1"], ["2"]])
+      // Row 3's notes are NULL, so neither LIKE nor NOT LIKE matches it.
+      #expect(try ids(User.email.like(User.notes)) == [["1"]])
+      #expect(try ids(User.email.notLike(User.notes)) == [["2"]])
+    }
+
+    @Test("length() on a blob counts bytes")
+    func testBlobLength() throws {
+      let database = try SQLiteDatabase()
+      let body = Column<Data>(name: "body")
+      let files = TableSchema(name: "files", columns: [body])
+      try database.run(renderer.renderCreateTable(files))
+      try database.run(renderer.render(files.insert([.blob(Data([0, 1, 2]))])))
+
+      #expect(try database.run(renderer.render(files.select([body.length()]))) == [["3"]])
+    }
+
+    @Test(
+      "Every comparison returns the rows below, on or above its boundary, and never NULL rows",
+      arguments: [
+        ("==", ["2"]), ("!=", ["1", "3"]), ("<", ["1"]), ("<=", ["1", "2"]), (">", ["3"]),
+        (">=", ["2", "3"]),
+      ])
+    func testComparisons(comparison: String, expected: [String]) throws {
+      let database = try makeDatabaseWithSamples()
+
+      // Each shape takes a different overload: an operand with a value, two operands of the same
+      // type, and two numeric operands of different types.
+      let conditions: [String: [SQLExpression<Bool>]] = [
+        "==": [Sample.n == 5, Sample.label == Sample.alt, Sample.x == Sample.m],
+        "!=": [Sample.n != 5, Sample.label != Sample.alt, Sample.x != Sample.m],
+        "<": [Sample.n < 5, Sample.label < Sample.alt, Sample.x < Sample.m],
+        "<=": [Sample.n <= 5, Sample.label <= Sample.alt, Sample.x <= Sample.m],
+        ">": [Sample.n > 5, Sample.label > Sample.alt, Sample.x > Sample.m],
+        ">=": [Sample.n >= 5, Sample.label >= Sample.alt, Sample.x >= Sample.m],
+      ]
+
+      for condition in try #require(conditions[comparison]) {
+        let rows = try database.run(
+          renderer.render(Sample.schema.select([Sample.id]).where(condition)))
+        #expect(rows == expected.map { [$0] }, "\(renderer.render(condition))")
+      }
+    }
+
+    @Test("Functions return the values SQLite computes, and aggregates skip NULLs")
+    func testFunctionValues() throws {
+      let database = try makeDatabaseWithSamples()
+
+      func column(_ item: some Selectable) throws -> [String?] {
+        try database.run(renderer.render(Sample.schema.select([item]))).map { $0[0] }
+      }
+      func value(_ item: some Selectable) throws -> String? {
+        try column(item).first ?? nil
+      }
+
+      #expect(try value(Sample.n.sum()) == "15")
+      #expect(try value(Sample.n.avg()) == "5.0")
+      #expect(try value(Sample.n.min()) == "4")
+      #expect(try value(Sample.n.max()) == "6")
+      #expect(try value(Sample.n.count()) == "3")
+      #expect(try value(COUNT(*)) == "5")
+      #expect(try column(Sample.delta.abs()) == ["3", "0", "3", nil, nil])
+      #expect(try column(Sample.label.lower()) == ["a", "b", "c", nil, nil])
+      // The first non-NULL argument wins, in the order the fallbacks were chained.
+      #expect(
+        try column(Sample.label.coalesce(with: Sample.alt).coalesce(with: "z"))
+          == ["A", "B", "C", "z", "B"])
+      #expect(
+        try column(Sample.label.coalesce(with: "z").coalesce(with: Sample.alt))
+          == ["A", "B", "C", "z", "z"])
+    }
+
+    @Test("Computed expressions and OR filter rows in a real WHERE")
+    func testComputedConditions() throws {
+      let database = try makeDatabaseWithSamples()
+
+      func ids(_ predicate: SQLExpression<Bool>) throws -> [[String?]] {
+        try database.run(renderer.render(Sample.schema.select([Sample.id]).where(predicate)))
+      }
+
+      #expect(try ids(Sample.label.lower() == Sample.alt.lower()) == [["2"]])
+      #expect(try ids(Sample.delta.abs() < Sample.n) == [["1"], ["2"], ["3"]])
+      #expect(try ids(Sample.delta.abs() > Sample.n.abs()) == [])
+      #expect(try ids((Sample.n == 4) || (Sample.label == "C")) == [["1"], ["3"]])
+      #expect(try ids(Sample.n.isNotIn([4, 6])) == [["2"]])
+      #expect(try ids(Sample.label.notLike("A%")) == [["2"], ["3"]])
     }
 
     @Test("An empty IN list matches nothing")
@@ -462,6 +624,30 @@
         .join(posts, on: users.column(Int.self, "id") == posts.column(Int.self, "user_id"))
 
       #expect(try database.run(renderer.render(query)) == [["b@example.com", "Hi"]])
+    }
+
+    @Test("A left join keeps a user without posts, with NULL post columns")
+    func testLeftJoin() throws {
+      let database = try makeDatabaseWithUsers()
+      try database.run(renderer.renderCreateTable(Post.schema))
+      try database.run(
+        renderer.render(Post.schema.insert([.integer(9), .integer(2), .text("Hi")])))
+
+      let users = User.schema.aliased("u")
+      let posts = Post.schema.aliased("p")
+      let query =
+        users
+        .select([users.column(String.self, "email"), posts.column(String.self, "title")])
+        .leftJoin(posts, on: users.column(Int.self, "id") == posts.column(Int.self, "user_id"))
+
+      #expect(
+        renderer.render(query)
+          == "SELECT \"u\".\"email\", \"p\".\"title\" FROM \"users\" AS \"u\" LEFT JOIN \"posts\" AS \"p\" ON (\"u\".\"id\" = \"p\".\"user_id\")"
+      )
+      #expect(
+        try database.run(renderer.render(query)) == [
+          ["a@example.com", nil], ["b@example.com", "Hi"],
+        ])
     }
 
     @Test("Hostile text and identifiers are stored as plain data")

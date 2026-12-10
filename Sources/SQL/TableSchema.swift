@@ -17,16 +17,18 @@ public protocol ColumnRepresentable: Selectable {
 }
 
 extension ColumnRepresentable {
-  public var selectionExpression: Expression {
+  public var sqlExpression: AnySQLExpression {
     if let tableAlias {
-      return .qualifiedColumn(ColumnReference(tableAlias: tableAlias, name: name))
+      return AnySQLExpression(.qualifiedColumn(ColumnReference(tableAlias: tableAlias, name: name)))
     }
 
-    return .column(name)
+    return AnySQLExpression(.column(name))
   }
 }
 
-public struct Column<T: SQLRepresentable & Sendable>: ColumnRepresentable {
+public struct Column<T: SQLRepresentable & Sendable>: ColumnRepresentable, SQLOperand {
+  public typealias Value = T
+
   public let name: String
   public let tableAlias: String?
   public let sqlType: SQLType = T.sqlType

@@ -107,7 +107,7 @@ struct QueryTests {
 
   @Test("The builder API can select expressions alongside columns")
   func testBuilderSelectsExpressions() async throws {
-    let fromSchema = User.schema.select([User.id, User.name.upper(), Expression.countAll()])
+    let fromSchema = User.schema.select([User.id, User.name.upper(), COUNT(*)])
     let fromSource = TableSource(schema: User.schema).select([User.name.lower()])
 
     #expect(
