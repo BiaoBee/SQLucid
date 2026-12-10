@@ -4,5 +4,5 @@
 import SQL
 
 func failure() {
-  _ = table.select().where(name == nil)
+  _ = Query { SELECT(*); FROM(User.self); WHERE { User.name == nil } }
 }

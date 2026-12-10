@@ -436,20 +436,20 @@
       #expect(try database.run("SELECT score, bio FROM users WHERE id = 1") == [["0", nil]])
     }
 
-    @Test("Builder queries and the Select DSL return the same rows")
+    @Test("Builder queries and the query DSL return the same rows")
     func testQueries() throws {
       let database = try makeDatabaseWithUsers()
 
       let builder = User.schema
         .select([User.id, User.email.upper()])
         .where(User.age > 18)
-      let dsl = Select {
-        Columns {
+      let dsl = Query {
+        SELECT {
           User.id
           User.email.upper()
         }
-        From(User.schema)
-        Where {
+        FROM(User.self)
+        WHERE {
           User.age > 18
         }
       }
@@ -691,6 +691,68 @@
       #expect(try database.run(renderer.render(query)).isEmpty)
     }
 
+    @Test("Skipped groups match what SQLite does with an empty IN list")
+    func testSkippedGroups() throws {
+      let database = try makeDatabaseWithUsers()
+      let ids: [Int] = []
+      let banned: String? = nil
+
+      func count(@PredicateBuilder _ conditions: () -> PredicateBuilder.Conditions) throws
+        -> [[String?]]
+      {
+        try database.run(
+          renderer.render(
+            Query {
+              SELECT { COUNT(*) }
+              FROM(User.self)
+              WHERE(conditions)
+            }))
+      }
+
+      #expect(try count { OR { for id in ids { User.id == id } } } == [["0"]])
+      #expect(try count { User.id.isIn(ids) } == [["0"]])
+      #expect(try count { NOT { OR { for id in ids { User.id == id } } } } == [["2"]])
+      #expect(try count { User.id.isNotIn(ids) } == [["2"]])
+      #expect(try count { NOT { if let banned { User.email == banned } } } == [["0"]])
+      #expect(try count { if let banned { NOT { User.email == banned } } } == [["2"]])
+    }
+
+    @Test("The README's query examples run")
+    func testReadmeQueries() throws {
+      let database = try makeDatabaseWithUsers()
+      try database.run("UPDATE users SET name = 'Ada' WHERE id = 1")
+      try database.run("UPDATE users SET notes = 'n', email = 'b@other.org' WHERE id = 2")
+
+      func users(named search: String?, excluding ids: [Int]) -> Query {
+        Query {
+          SELECT(*)
+          FROM(User.self)
+          WHERE {
+            User.active == true
+            if let search { User.name.like(search) }
+            for id in ids { User.id != id }
+          }
+        }
+      }
+
+      #expect(try database.run(renderer.render(users(named: nil, excluding: []))).count == 2)
+      #expect(try database.run(renderer.render(users(named: "Ad%", excluding: []))).count == 1)
+      #expect(try database.run(renderer.render(users(named: nil, excluding: [1, 2]))).isEmpty)
+
+      let grouped = Query {
+        SELECT { User.id }
+        FROM(User.self)
+        WHERE {
+          User.active == true
+          OR {
+            User.notes == nil
+            User.email.like("%@example.com")
+          }
+        }
+      }
+      #expect(try database.run(renderer.render(grouped)) == [["1"]])
+    }
+
     @Test("Joins with aliases return matching rows")
     func testJoin() throws {
       let database = try makeDatabaseWithUsers()
@@ -744,9 +806,14 @@
             ])))
 
       let manager = Employee.as("m")
-      let query = Employee.schema
-        .select([Employee.name, manager.name])
-        .join(manager, on: Employee.managerId == manager.id)
+      let query = Query {
+        SELECT {
+          Employee.name
+          manager.name
+        }
+        FROM(Employee.self)
+        JOIN(manager) { Employee.managerId == manager.id }
+      }
 
       #expect(
         renderer.render(query)
@@ -754,9 +821,14 @@
       )
       #expect(try database.run(renderer.render(query)) == [["Bob", "Ada"], ["Cy", "Ada"]])
 
-      let everyone = Employee.schema
-        .select([Employee.name, manager.name])
-        .leftJoin(manager, on: Employee.managerId == manager.id)
+      let everyone = Query {
+        SELECT {
+          Employee.name
+          manager.name
+        }
+        FROM(Employee.self)
+        LEFT_JOIN(manager) { Employee.managerId == manager.id }
+      }
       #expect(
         try database.run(renderer.render(everyone)) == [
           ["Ada", nil], ["Bob", "Ada"], ["Cy", "Ada"],
@@ -775,6 +847,65 @@
       } throws: { error in
         String(describing: error).contains("no such column: posts.title")
       }
+    }
+
+    @Test("The query DSL's examples return the expected rows")
+    func testQueryDSL() throws {
+      let database = try makeDatabaseWithUsers()
+      try database.run(renderer.renderCreateTable(Post.schema))
+      try database.run(
+        renderer.render(
+          Post.schema.insert(
+            columns: [Post.id, Post.userId, Post.title],
+            rows: [
+              [.integer(1), .integer(1), .text("Swift")], [.integer(2), .integer(2), .text("SQL")],
+            ])))
+      try database.run("UPDATE users SET notes = 'n' WHERE id = 1")
+
+      func rows(search: String?, ids: [Int] = []) throws -> [[String?]] {
+        let post = Post.as("p")
+        return try database.run(
+          renderer.render(
+            Query {
+              SELECT {
+                User.id
+                User.email.upper()
+                post.title
+              }
+              FROM(User.self)
+              JOIN(post) { User.id == post.userId }
+              WHERE {
+                User.active == true
+                if let search { post.title.like(search) }
+                for id in ids { User.id != id }
+                OR {
+                  User.notes == nil
+                  User.age > 18
+                }
+              }
+            }))
+      }
+
+      #expect(
+        try rows(search: nil) == [["1", "A@EXAMPLE.COM", "Swift"], ["2", "B@EXAMPLE.COM", "SQL"]])
+      #expect(try rows(search: "S%L") == [["2", "B@EXAMPLE.COM", "SQL"]])
+      #expect(try rows(search: nil, ids: [2]) == [["1", "A@EXAMPLE.COM", "Swift"]])
+
+      let filtered = Query {
+        SELECT { COUNT(*) }
+        FROM(User.self)
+        WHERE {
+          NOT { User.notes == nil }
+        }
+      }
+      #expect(try database.run(renderer.render(filtered)) == [["1"]])
+
+      let everything = Query {
+        SELECT(*)
+        FROM(Post.self)
+      }
+      #expect(
+        try database.run(renderer.render(everything)) == [["1", "1", "Swift"], ["2", "2", "SQL"]])
     }
 
     @Test("Hostile text and identifiers are stored as plain data")

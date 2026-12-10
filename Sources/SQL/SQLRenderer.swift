@@ -176,10 +176,6 @@ public struct SQLRenderer {
     return sql
   }
 
-  public func render(_ select: Select) -> String {
-    render(select.query)
-  }
-
   public func render(_ selectable: some Selectable) -> String {
     render(selectable.node)
   }

@@ -98,26 +98,26 @@ public struct TableSchema: Sendable {
   }
 }
 
-public struct TableSource: Sendable {
+struct TableSource: Sendable {
   let schema: TableSchema
   let alias: String?
 
-  public init(schema: TableSchema, alias: String? = nil) {
+  init(schema: TableSchema, alias: String? = nil) {
     self.schema = schema
     self.alias = alias
   }
 
-  public func aliased(_ alias: String) -> TableSource {
+  func aliased(_ alias: String) -> TableSource {
     TableSource(schema: schema, alias: alias)
   }
 
-  public func select(_ items: [any Selectable] = []) -> Query {
+  func select(_ items: [any Selectable] = []) -> Query {
     Query(from: self).selecting(items)
   }
 }
 
 extension TableSchema {
-  public func aliased(_ alias: String) -> TableSource {
+  func aliased(_ alias: String) -> TableSource {
     TableSource(schema: self, alias: alias)
   }
 

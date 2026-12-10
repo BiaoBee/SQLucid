@@ -114,47 +114,4 @@ struct QueryTests {
     )
     #expect(SQLRenderer().render(fromSource) == "SELECT LOWER(\"users\".\"name\") FROM \"users\"")
   }
-
-  @Test("Select DSL renders SQL-shaped columns, FROM, and WHERE clauses")
-  func testSelectDSLRendering() async throws {
-    let query = Select {
-      Columns {
-        User.id
-        User.name
-      }
-      From(User.schema)
-      Where {
-        User.active == true
-        User.name.like("%Swift%")
-      }
-    }
-
-    let rendered = SQLRenderer().render(query)
-
-    #expect(
-      rendered
-        == "SELECT \"users\".\"id\", \"users\".\"name\" FROM \"users\" WHERE ((\"users\".\"active\" = TRUE) AND (\"users\".\"name\" LIKE '%Swift%'))"
-    )
-  }
-
-  @Test("Select DSL supports expression select items while matching the existing renderer")
-  func testSelectDSLWithExpressionSelectItem() async throws {
-    let rendered = SQLRenderer().render(
-      Select {
-        Columns {
-          User.id
-          User.name.upper()
-        }
-        From(User.schema)
-        Where {
-          User.active == true
-        }
-      }
-    )
-
-    #expect(
-      rendered
-        == "SELECT \"users\".\"id\", UPPER(\"users\".\"name\") FROM \"users\" WHERE (\"users\".\"active\" = TRUE)"
-    )
-  }
 }

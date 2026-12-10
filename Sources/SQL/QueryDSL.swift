@@ -1,0 +1,388 @@
+//
+//  QueryDSL.swift
+//  SQL
+//
+
+// MARK: - Clauses
+
+/// The columns and expressions a query returns. `SELECT(*)` returns every column.
+public struct SELECT: Sendable {
+  let items: [Expression]
+
+  public init(@SelectItemBuilder _ content: () -> [AnySQLExpression]) {
+    self.items = content().map(\.node)
+  }
+
+  /// Selects every column: `SELECT(*)`.
+  public init(_ star: (SQLStar, SQLStar) -> SQLStar) {
+    self.items = []
+  }
+}
+
+/// The table a query reads from: a `@Schema` type, such as `FROM(User.self)`, or an alias, such
+/// as `FROM(User.as("u"))`.
+public struct FROM: Sendable {
+  let source: TableSource
+
+  public init<T: SQLTable>(_ table: T.Type) {
+    self.source = TableSource(schema: T.schema)
+  }
+
+  public init(_ alias: some SQLTableAlias) {
+    self.source = alias.tableSource
+  }
+}
+
+/// An inner join, with its condition in the trailing block: `JOIN(Post.self) { … }`. At least
+/// one line of the block must remain after `if` and `for`, or building the query stops.
+public struct JOIN: Sendable {
+  let clause: JoinClause
+
+  public init<T: SQLTable>(
+    _ table: T.Type, @PredicateBuilder on condition: () -> PredicateBuilder.Conditions
+  ) {
+    self.clause = JoinClause(
+      kind: .inner, source: TableSource(schema: T.schema), on: joinCondition(condition))
+  }
+
+  public init(
+    _ alias: some SQLTableAlias, @PredicateBuilder on condition: () -> PredicateBuilder.Conditions
+  ) {
+    self.clause = JoinClause(
+      kind: .inner, source: alias.tableSource, on: joinCondition(condition))
+  }
+}
+
+/// A left join, with its condition in the trailing block: `LEFT_JOIN(Post.self) { … }`. At least
+/// one line of the block must remain after `if` and `for`, or building the query stops.
+// swift-format-ignore: TypeNamesShouldBeCapitalized
+public struct LEFT_JOIN: Sendable {
+  let clause: JoinClause
+
+  public init<T: SQLTable>(
+    _ table: T.Type, @PredicateBuilder on condition: () -> PredicateBuilder.Conditions
+  ) {
+    self.clause = JoinClause(
+      kind: .left, source: TableSource(schema: T.schema), on: joinCondition(condition))
+  }
+
+  public init(
+    _ alias: some SQLTableAlias, @PredicateBuilder on condition: () -> PredicateBuilder.Conditions
+  ) {
+    self.clause = JoinClause(
+      kind: .left, source: alias.tableSource, on: joinCondition(condition))
+  }
+}
+
+/// The `ON` of a join. Stops when every line was skipped, since a join without `ON` pairs every
+/// row with every row, which is almost never meant.
+private func joinCondition(_ content: () -> PredicateBuilder.Conditions) -> Expression {
+  guard let condition = content().joined(by: .and) else {
+    preconditionFailure(
+      "JOIN needs at least one condition: every line of its block was skipped")
+  }
+
+  return condition
+}
+
+/// Filters the rows. Its lines are joined with `AND`, and if every line is skipped by an `if` or
+/// `for`, the clause is left out: there is nothing to filter by.
+public struct WHERE: Sendable {
+  let condition: Expression?
+
+  public init(@PredicateBuilder _ content: () -> PredicateBuilder.Conditions) {
+    self.condition = content().joined(by: .and)
+  }
+}
+
+/// Conditions joined with `OR`, inside a `WHERE`, `JOIN` or another group. If every line is
+/// skipped by an `if` or `for`, the group is `FALSE`, as SQLite treats an empty `IN ()`: no
+/// alternative matches.
+public struct OR: Sendable {
+  let condition: Expression
+
+  public init(@PredicateBuilder _ content: () -> PredicateBuilder.Conditions) {
+    self.condition = content().joined(by: .or) ?? .literal(.boolean(false))
+  }
+}
+
+/// Negates its conditions, joined with `AND`. If every line is skipped by an `if` or `for`, the
+/// group is `FALSE`: the lines left are true when there are none, as in a `WHERE`, and `NOT`
+/// negates that. To make the whole group optional, put the `if` outside it.
+public struct NOT: Sendable {
+  let condition: Expression
+
+  public init(@PredicateBuilder _ content: () -> PredicateBuilder.Conditions) {
+    self.condition = content().joined(by: .and).map(Expression.not) ?? .literal(.boolean(false))
+  }
+}
+
+// MARK: - Builders
+
+/// Collects the lines of a `SELECT { … }` block.
+@resultBuilder
+public enum SelectItemBuilder {
+  public static func buildExpression(_ item: some Selectable) -> [AnySQLExpression] {
+    [item.sqlExpression]
+  }
+
+  public static func buildPartialBlock(first: [AnySQLExpression]) -> [AnySQLExpression] {
+    first
+  }
+
+  public static func buildPartialBlock(
+    accumulated: [AnySQLExpression], next: [AnySQLExpression]
+  ) -> [AnySQLExpression] {
+    accumulated + next
+  }
+
+  @available(
+    *, unavailable,
+    message: "SELECT blocks can't use if, switch or for: every query must select the same columns"
+  )
+  public static func buildOptional(_ component: [AnySQLExpression]?) -> [AnySQLExpression] {
+    []
+  }
+
+  @available(
+    *, unavailable,
+    message: "SELECT blocks can't use if, switch or for: every query must select the same columns"
+  )
+  public static func buildEither(first component: [AnySQLExpression]) -> [AnySQLExpression] {
+    []
+  }
+
+  @available(
+    *, unavailable,
+    message: "SELECT blocks can't use if, switch or for: every query must select the same columns"
+  )
+  public static func buildEither(second component: [AnySQLExpression]) -> [AnySQLExpression] {
+    []
+  }
+
+  @available(
+    *, unavailable,
+    message: "SELECT blocks can't use if, switch or for: every query must select the same columns"
+  )
+  public static func buildArray(_ components: [[AnySQLExpression]]) -> [AnySQLExpression] {
+    []
+  }
+
+  @available(
+    *, unavailable,
+    message: "SELECT needs at least one column: write SELECT(*) to select every column"
+  )
+  public static func buildBlock() -> [AnySQLExpression] {
+    []
+  }
+}
+
+/// Collects the conditions of a `WHERE`, `JOIN`, `OR` or `NOT` block, one per line. Lines can
+/// use `if`, `if let`, `switch` and `for`.
+@resultBuilder
+public enum PredicateBuilder {
+  /// The conditions of a block. Its contents are internal to this library.
+  public struct Conditions: Sendable {
+    let nodes: [Expression]
+
+    init(_ nodes: [Expression]) {
+      self.nodes = nodes
+    }
+
+    enum Connective {
+      case and
+      case or
+    }
+
+    /// The conditions joined left to right, or nil when there are none.
+    func joined(by connective: Connective) -> Expression? {
+      guard let first = nodes.first else {
+        return nil
+      }
+
+      return nodes.dropFirst().reduce(first) { partial, node in
+        switch connective {
+        case .and: .and(partial, node)
+        case .or: .or(partial, node)
+        }
+      }
+    }
+  }
+
+  public static func buildExpression(_ condition: some SQLOperand<Bool>) -> Conditions {
+    Conditions([condition.node])
+  }
+
+  @available(
+    *, unavailable,
+    message: "only conditions go here: compare the value, such as 'column == value'"
+  )
+  public static func buildExpression<Value>(_ value: some SQLOperand<Value>) -> Conditions {
+    Conditions([])
+  }
+
+  public static func buildExpression(_ group: OR) -> Conditions {
+    Conditions([group.condition])
+  }
+
+  public static func buildExpression(_ group: NOT) -> Conditions {
+    Conditions([group.condition])
+  }
+
+  public static func buildPartialBlock(first: Conditions) -> Conditions {
+    first
+  }
+
+  public static func buildPartialBlock(accumulated: Conditions, next: Conditions) -> Conditions {
+    Conditions(accumulated.nodes + next.nodes)
+  }
+
+  public static func buildOptional(_ component: Conditions?) -> Conditions {
+    component ?? Conditions([])
+  }
+
+  public static func buildEither(first component: Conditions) -> Conditions {
+    component
+  }
+
+  public static func buildEither(second component: Conditions) -> Conditions {
+    component
+  }
+
+  public static func buildArray(_ components: [Conditions]) -> Conditions {
+    Conditions(components.flatMap(\.nodes))
+  }
+
+  public static func buildLimitedAvailability(_ component: Conditions) -> Conditions {
+    component
+  }
+
+  @available(*, unavailable, message: "a condition block needs at least one condition")
+  public static func buildBlock() -> Conditions {
+    Conditions([])
+  }
+}
+
+/// Collects the clauses of `Query { … }` and checks their order: `SELECT`, `FROM`, any number of
+/// `JOIN` and `LEFT_JOIN`, then an optional `WHERE`. Each state type marks how far a query has
+/// got, and a clause in the wrong place picks an unavailable overload that says where it goes.
+@resultBuilder
+public enum QueryBuilder {
+  /// A query with its `SELECT`, waiting for `FROM`.
+  public struct Selected: Sendable {
+    let items: [Expression]
+  }
+
+  /// A query with its `FROM`, and any joins so far.
+  public struct Joined: Sendable {
+    let query: Query
+  }
+
+  /// A query with its `WHERE`.
+  public struct Filtered: Sendable {
+    let query: Query
+  }
+
+  // Valid order
+
+  public static func buildPartialBlock(first: SELECT) -> Selected {
+    Selected(items: first.items)
+  }
+
+  public static func buildPartialBlock(accumulated: Selected, next: FROM) -> Joined {
+    Joined(query: Query(from: next.source, selectedItems: accumulated.items))
+  }
+
+  public static func buildPartialBlock(accumulated: Joined, next: JOIN) -> Joined {
+    Joined(query: accumulated.query.adding(next.clause))
+  }
+
+  public static func buildPartialBlock(accumulated: Joined, next: LEFT_JOIN) -> Joined {
+    Joined(query: accumulated.query.adding(next.clause))
+  }
+
+  public static func buildPartialBlock(accumulated: Joined, next: WHERE) -> Filtered {
+    Filtered(query: accumulated.query.filtered(by: next.condition))
+  }
+
+  public static func buildFinalResult(_ component: Joined) -> Query {
+    component.query
+  }
+
+  public static func buildFinalResult(_ component: Filtered) -> Query {
+    component.query
+  }
+
+  // Clauses out of place
+
+  // A misplaced clause leaves the state as it was, so the clauses after it are still checked
+  // against the right state, and one mistake reports one error.
+
+  @available(*, unavailable, message: "a query starts with SELECT")
+  public static func buildPartialBlock<Clause>(first: Clause) -> Joined {
+    fatalError()
+  }
+
+  @available(*, unavailable, message: "SELECT comes first, and only once")
+  public static func buildPartialBlock<State>(accumulated: State, next: SELECT) -> State {
+    fatalError()
+  }
+
+  @available(*, unavailable, message: "FROM comes right after SELECT, and only once")
+  public static func buildPartialBlock<State>(accumulated: State, next: FROM) -> State {
+    fatalError()
+  }
+
+  @available(*, unavailable, message: "JOIN comes after FROM and before WHERE")
+  public static func buildPartialBlock<State>(accumulated: State, next: JOIN) -> State {
+    fatalError()
+  }
+
+  @available(*, unavailable, message: "LEFT_JOIN comes after FROM and before WHERE")
+  public static func buildPartialBlock<State>(accumulated: State, next: LEFT_JOIN) -> State {
+    fatalError()
+  }
+
+  @available(*, unavailable, message: "WHERE comes after FROM and any JOIN, and only once")
+  public static func buildPartialBlock<State>(accumulated: State, next: WHERE) -> State {
+    fatalError()
+  }
+
+  @available(*, unavailable, message: "a query needs a FROM clause after SELECT")
+  public static func buildFinalResult(_ component: Selected) -> Query {
+    fatalError()
+  }
+
+  @available(*, unavailable, message: "a query starts with SELECT")
+  public static func buildBlock() -> Query {
+    fatalError()
+  }
+
+  // Only the unavailable empty block produces a bare `Query`, so this lets its message show.
+  public static func buildFinalResult(_ component: Query) -> Query {
+    component
+  }
+}
+
+extension Query {
+  /// A query written like SQL:
+  ///
+  /// ```swift
+  /// Query {
+  ///   SELECT { User.name }
+  ///   FROM(User.self)
+  ///   WHERE { User.active == true }
+  /// }
+  /// ```
+  public init(@QueryBuilder _ content: () -> Query) {
+    self = content()
+  }
+
+  func adding(_ join: JoinClause) -> Query {
+    Query(from: from, selectedItems: selectedItems, joins: joins + [join], whereClause: whereClause)
+  }
+
+  func filtered(by condition: Expression?) -> Query {
+    Query(from: from, selectedItems: selectedItems, joins: joins, whereClause: condition)
+  }
+}

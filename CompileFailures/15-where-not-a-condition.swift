@@ -1,8 +1,8 @@
 // WHERE takes only a condition.
-// expected-error: 'where'
+// expected-error: only conditions go here
 
 import SQL
 
 func failure() {
-  _ = table.select().where(name)
+  _ = Query { SELECT(*); FROM(User.self); WHERE { User.name } }
 }

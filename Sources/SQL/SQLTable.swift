@@ -24,7 +24,7 @@ extension SQLTableAlias {
   }
 
   /// A query on the aliased table: `SELECT … FROM "posts" AS "p"`.
-  public func select(_ items: [any Selectable] = []) -> Query {
+  func select(_ items: [any Selectable] = []) -> Query {
     Query(from: tableSource).selecting(items)
   }
 }

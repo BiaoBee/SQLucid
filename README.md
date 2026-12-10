@@ -154,38 +154,79 @@ Supported expression building currently includes:
 - `LIKE` / `NOT LIKE`
 - common SQL function calls such as `LOWER`, `UPPER`, `LENGTH`, `ABS`, `COALESCE`, `COUNT`, `SUM`, `AVG`, `MIN`, and `MAX`, plus `COUNT(*)`
 
-Expressions carry their SQL result type as `SQLExpression<Value>`, so `name.upper() == 5` and `.where(name)` are compile errors. A result that can be `NULL` is optional: `age.sum()` is a `SQLExpression<Int?>`, because `SUM` of no rows is `NULL`, and `age.sum().coalesce(with: 0)` is a `SQLExpression<Int>`.
+Expressions carry their SQL result type as `SQLExpression<Value>`, so `name.upper() == 5` and `WHERE { name }` are compile errors. A result that can be `NULL` is optional: `age.sum()` is a `SQLExpression<Int?>`, because `SUM` of no rows is `NULL`, and `age.sum().coalesce(with: 0)` is a `SQLExpression<Int>`.
 
 ## Building Queries
 
-The current query layer focuses on `SELECT`, `WHERE`, and joins.
+Queries are written like SQL, one clause per line, inside `Query { … }`. They read from `@Schema` types, using the `User` above:
 
 ```swift
-let users = TableSchema(
-    name: "users",
-    columns: [
-        Column<Int>(name: "id"),
-        Column<String>(name: "name"),
-        Column<Bool>(name: "active")
-    ],
-    primaryKey: ["id"]
-)
-
-let query = users
-    .select([
-        Column<Int>(name: "id"),
-        Column<String>(name: "name")
-    ])
-    .where((Column<Bool>(name: "active") == true) && (Column<String>(name: "name").like("%Swift%")))
+let query = Query {
+    SELECT {
+        User.id
+        User.name
+    }
+    FROM(User.self)
+    WHERE {
+        User.active == true
+        User.name.like("%Swift%")
+    }
+}
 
 let sql = SQLRenderer().render(query)
 ```
 
-Rendered SQL:
-
 ```sql
-SELECT "id", "name" FROM "users" WHERE (("active" = TRUE) AND ("name" LIKE '%Swift%'))
+SELECT "users"."id", "users"."name" FROM "users" WHERE (("users"."active" = TRUE) AND ("users"."name" LIKE '%Swift%'))
 ```
+
+The clauses come in SQL's order: `SELECT`, `FROM`, any number of `JOIN` and `LEFT_JOIN`, then an optional `WHERE`. Anything else is a compile error that says where the clause goes, such as `JOIN comes after FROM and before WHERE`. `SELECT(*)` selects every column, and `SELECT { COUNT(*) }` counts rows.
+
+### Conditions
+
+Each line of a `WHERE` or `JOIN` block is a condition, and the lines are joined with `AND`. Lines can use `if`, `if let`, `switch` and `for`, and a `WHERE` whose lines are all skipped is left out. A `JOIN` must keep at least one line, since a join without `ON` would pair every row with every row, so building the query stops if they are all skipped.
+
+A search where every filter is optional:
+
+```swift
+func users(named search: String?, excluding ids: [Int]) -> Query {
+    Query {
+        SELECT(*)
+        FROM(User.self)
+        WHERE {
+            User.active == true
+            if let search { User.name.like(search) }
+            for id in ids { User.id != id }
+        }
+    }
+}
+```
+
+`OR { }` joins its lines with `OR`, and `NOT { }` negates its lines joined with `AND`:
+
+```swift
+WHERE {
+    User.active == true
+    OR {
+        User.notes == nil
+        User.email.like("%@example.com")
+    }
+}
+// WHERE (("users"."active" = TRUE) AND (("users"."notes" IS NULL) OR ("users"."email" LIKE '%@example.com')))
+```
+
+`&&`, `||` and `!` still work for short conditions on one line. Prefer one condition per line for longer ones: a mistake in a long `&&` chain can make the compiler give up instead of reporting it.
+
+A group whose lines are all skipped means what it means in SQL. An empty `OR` matches nothing, as `isIn([])` renders `IN ()`, and `NOT` of an empty `OR` matches everything, like `isNotIn([])`. A `NOT` whose own lines are all skipped matches nothing, because its lines are joined with `AND`, which is true when there are none. To make a `NOT` optional, put the `if` outside it:
+
+```swift
+WHERE {
+    if let banned { NOT { User.name == banned } }   // left out when banned is nil
+    NOT { if let banned { User.name == banned } }   // FALSE when banned is nil
+}
+```
+
+A whole clause can't be made conditional: `if flag { WHERE { … } }` doesn't compile, and the compiler says a result builder can't contain control flow there. Put the `if` inside the `WHERE`. `SELECT` blocks don't accept `if`, `switch` or `for`, so a query always returns the same columns.
 
 ### Joins and aliases
 
@@ -199,10 +240,15 @@ struct Post {
     @Column let title: String
 }
 
-let query = User.schema
-    .select([User.name, Post.title])
-    .join(Post.self, on: User.id == Post.userId)
-    .where(Post.title.like("%Swift%"))
+let query = Query {
+    SELECT {
+        User.name
+        Post.title
+    }
+    FROM(User.self)
+    JOIN(Post.self) { User.id == Post.userId }
+    WHERE { Post.title.like("%Swift%") }
+}
 ```
 
 ```sql
@@ -221,9 +267,14 @@ struct Employee {
 
 let manager = Employee.as("m")
 
-let query = Employee.schema
-    .select([Employee.name, manager.name])
-    .leftJoin(manager, on: Employee.managerId == manager.id)
+let query = Query {
+    SELECT {
+        Employee.name
+        manager.name
+    }
+    FROM(Employee.self)
+    LEFT_JOIN(manager) { Employee.managerId == manager.id }
+}
 ```
 
 ```sql
@@ -232,7 +283,7 @@ SELECT "employees"."name", "m"."name" FROM "employees" LEFT JOIN "employees" AS 
 
 Nothing checks at compile time that a column's table is part of the query. Forgetting a join fails when SQLite prepares the statement, with `no such column: posts.title`.
 
-Handwritten columns, such as `Column<Int>(name: "id")`, render unqualified. Pass `table:` to qualify one.
+A table written by hand, without `@Schema`, is queried by conforming a type to `SQLTable` and giving its columns `table:`, such as `Column<Int>(name: "id", table: "users")`. Columns without `table:` render unqualified.
 
 ## DDL
 

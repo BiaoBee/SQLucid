@@ -10,6 +10,8 @@ Scripts/check-compile-failures.sh
 
 The cases compile against the built `SQL` module from outside it, so they see only the public API. They are outside `Sources` and `Tests`, so SwiftPM doesn't build them.
 
-Milestone 2 added these cases: the AST can't be reached, and wrong types are rejected. Milestone 5 adds the query DSL's cases, such as clause order.
+Milestone 2 added cases 01 to 46: the AST can't be reached, and wrong types are rejected. Milestone 5 added 47 to 83, for the query DSL: clause order, empty blocks, lines that aren't conditions, and the query chain staying internal. The prelude uses `@Schema`, so the script loads the macro plugin.
+
+A case can also have an `expected-error-count` line, for the number of errors the file must report. The clause-order cases use it, so that one misplaced clause keeps reporting one error.
 
 To add a case, copy a numbered file, change the code and the reason, and set `expected-error` from the error you see. Keep the fragment short, such as the name of the operator or method, since the wording of errors changes between Swift versions.

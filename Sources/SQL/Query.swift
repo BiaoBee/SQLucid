@@ -27,11 +27,11 @@ extension Selectable {
   }
 }
 
-public enum JoinKind: Sendable {
+enum JoinKind: Sendable {
   case inner
   case left
 
-  public var sqlToken: String {
+  var sqlToken: String {
     switch self {
     case .inner: "INNER JOIN"
     case .left: "LEFT JOIN"
@@ -39,7 +39,7 @@ public enum JoinKind: Sendable {
   }
 }
 
-public struct JoinClause: Sendable {
+struct JoinClause: Sendable {
   let kind: JoinKind
   let source: TableSource
   let on: Expression
@@ -63,7 +63,7 @@ public struct Query: Sendable {
     self.whereClause = whereClause
   }
 
-  public func selecting(_ items: [any Selectable]) -> Query {
+  func selecting(_ items: [any Selectable]) -> Query {
     Query(
       from: from,
       selectedItems: items.map(\.node),
@@ -72,11 +72,11 @@ public struct Query: Sendable {
     )
   }
 
-  public func `where`(_ condition: some SQLOperand<Bool>) -> Query {
+  func `where`(_ condition: some SQLOperand<Bool>) -> Query {
     Query(from: from, selectedItems: selectedItems, joins: joins, whereClause: condition.node)
   }
 
-  public func join(_ source: TableSource, on condition: some SQLOperand<Bool>) -> Query {
+  func join(_ source: TableSource, on condition: some SQLOperand<Bool>) -> Query {
     Query(
       from: from,
       selectedItems: selectedItems,
@@ -85,7 +85,7 @@ public struct Query: Sendable {
     )
   }
 
-  public func leftJoin(_ source: TableSource, on condition: some SQLOperand<Bool>) -> Query {
+  func leftJoin(_ source: TableSource, on condition: some SQLOperand<Bool>) -> Query {
     Query(
       from: from,
       selectedItems: selectedItems,
@@ -96,25 +96,25 @@ public struct Query: Sendable {
 }
 
 extension TableSchema {
-  public func select(_ items: [any Selectable] = []) -> Query {
+  func select(_ items: [any Selectable] = []) -> Query {
     Query(from: TableSource(schema: self)).selecting(items)
   }
 }
 
 extension Query {
-  public func join<T: SQLTable>(_ table: T.Type, on condition: some SQLOperand<Bool>) -> Query {
+  func join<T: SQLTable>(_ table: T.Type, on condition: some SQLOperand<Bool>) -> Query {
     join(TableSource(schema: T.schema), on: condition)
   }
 
-  public func join(_ alias: some SQLTableAlias, on condition: some SQLOperand<Bool>) -> Query {
+  func join(_ alias: some SQLTableAlias, on condition: some SQLOperand<Bool>) -> Query {
     join(alias.tableSource, on: condition)
   }
 
-  public func leftJoin<T: SQLTable>(_ table: T.Type, on condition: some SQLOperand<Bool>) -> Query {
+  func leftJoin<T: SQLTable>(_ table: T.Type, on condition: some SQLOperand<Bool>) -> Query {
     leftJoin(TableSource(schema: T.schema), on: condition)
   }
 
-  public func leftJoin(_ alias: some SQLTableAlias, on condition: some SQLOperand<Bool>) -> Query {
+  func leftJoin(_ alias: some SQLTableAlias, on condition: some SQLOperand<Bool>) -> Query {
     leftJoin(alias.tableSource, on: condition)
   }
 }
