@@ -201,10 +201,10 @@ struct DMLTests {
   func testNullRendering() async throws {
     let users = TableSchema(
       name: "users",
-      columns: [Column<Int>(name: "id").notNull(), Column<String>(name: "notes")],
+      columns: [Column<Int>(name: "id"), Column<String?>(name: "notes")],
       primaryKey: ["id"]
     )
-    let notes = Column<String>(name: "notes")
+    let notes = Column<String?>(name: "notes")
     let renderer = SQLRenderer()
 
     #expect(
@@ -224,9 +224,9 @@ struct DMLTests {
     )
   }
 
-  @Test("set picks the value or NULL from an optional")
+  @Test("set on an optional column picks the value or NULL")
   func testSetWithOptional() async throws {
-    let notes = Column<String>(name: "notes")
+    let notes = Column<String?>(name: "notes")
     let present: String? = "hello"
     let missing: String? = nil
 
@@ -234,16 +234,5 @@ struct DMLTests {
     #expect(notes.set(present).value == .literal(.text("hello")))
     #expect(notes.set(missing).value == .literal(.null))
     #expect(notes.set(nil).value == .literal(.null))
-  }
-
-  @Test("A NOT NULL column renders optionals without stopping, leaving the check to the database")
-  func testSetOptionalOnNotNullColumn() async throws {
-    let name = Column<String>(name: "name").notNull()
-    let present: String? = "hello"
-    let missing: String? = nil
-
-    #expect(name.set(present).value == .literal(.text("hello")))
-    #expect(name.set(missing).value == .literal(.null))
-    #expect(name.set(nil).value == .literal(.null))
   }
 }

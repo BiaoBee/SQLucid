@@ -75,7 +75,7 @@ struct User {
     @Column(.primaryKey) let id: Int
     @Column(.unique) let email: String
     @Column(default: "Anonymous") let name: String
-    @Column(.nullable) let age: Int
+    @Column let age: Int?
     @Column(default: true) let active: Bool
     @Column let notes: String?
 
@@ -101,8 +101,9 @@ Only properties annotated with `@Column` are included in the generated schema.
 - `name:` to override the SQL column name
 - `.primaryKey`
 - `.unique`
-- `.nullable`
 - `default:`
+
+A column is nullable when its property is optional, such as `let age: Int?`, and `NOT NULL` otherwise. A primary key can't be optional.
 
 Example:
 
@@ -140,16 +141,17 @@ let predicate =
 Supported expression building currently includes:
 
 - comparisons between `Column<T>` and `T`
-- comparisons between `Column<T>` and `Column<T>`
+- comparisons between `Column<T>` and `Column<T>`, where an optional column compares with a non-optional one of the same type, and numeric types compare with each other
 - comparisons on computed expressions, such as `name.upper() == "A"`
 - boolean composition with `&&`, `||`, and `!`
-- `IS NULL` / `IS NOT NULL`
+- `IS NULL` / `IS NOT NULL`, also written `email == nil` and `email != nil` on an optional column. An optional value picks `=` or `IS NULL` when the query is built
+- `IS` / `IS NOT`, which treat `NULL`s as equal: unlike `email != "x"`, `email.isNot("x")` matches rows where `email` is `NULL`
 - `IN` / `NOT IN`
 - `BETWEEN`
 - `LIKE` / `NOT LIKE`
 - common SQL function calls such as `LOWER`, `UPPER`, `LENGTH`, `ABS`, `COALESCE`, `COUNT`, `SUM`, `AVG`, `MIN`, and `MAX`, plus `COUNT(*)`
 
-Expressions carry their SQL result type as `SQLExpression<Value>`, so `name.upper() == 5` and `.where(name)` are compile errors.
+Expressions carry their SQL result type as `SQLExpression<Value>`, so `name.upper() == 5` and `.where(name)` are compile errors. A result that can be `NULL` is optional: `age.sum()` is a `SQLExpression<Int?>`, because `SUM` of no rows is `NULL`, and `age.sum().coalesce(with: 0)` is a `SQLExpression<Int>`.
 
 ## Building Queries
 
@@ -222,9 +224,10 @@ The package can render SQLite DDL from `TableSchema`.
 let users = TableSchema(
     name: "users",
     columns: [
-        Column<Int>(name: "id").notNull(),
-        Column<String>(name: "email").notNull().unique(),
-        Column<Bool>(name: "active").notNull().default(true)
+        Column<Int>(name: "id"),
+        Column<String>(name: "email").unique(),
+        Column<Bool>(name: "active").default(true),
+        Column<Int?>(name: "age")
     ],
     primaryKey: ["id"],
     ifNotExists: true
@@ -236,7 +239,7 @@ let sql = SQLRenderer().renderCreateTable(users)
 Rendered SQL:
 
 ```sql
-CREATE TABLE IF NOT EXISTS "users" ("id" INTEGER NOT NULL, "email" TEXT NOT NULL UNIQUE, "active" INTEGER NOT NULL DEFAULT TRUE, PRIMARY KEY ("id"))
+CREATE TABLE IF NOT EXISTS "users" ("id" INTEGER NOT NULL, "email" TEXT NOT NULL UNIQUE, "active" INTEGER NOT NULL DEFAULT TRUE, "age" INTEGER, PRIMARY KEY ("id"))
 ```
 
 Additional SQLite DDL support currently includes:
@@ -287,19 +290,19 @@ let update = users.update(
 )
 ```
 
-To store `NULL`, use `.null` in an insert, or pass nil or an optional to `set`:
+To store `NULL` in an optional column, pass nil or an optional to `set`, or use `.null` in an insert:
 
 ```swift
 let insertNull = users.insert([.integer(2), .text("Ada"), .null])
 
-let notes = Column<String>(name: "notes")
+let notes = Column<String?>(name: "notes")
 let clear = users.update(assignments: [notes.set(nil)])
 
 let note: String? = "Optional values become NULL when nil"
 let setNote = users.update(assignments: [notes.set(note)])
 ```
 
-Setting a `NOT NULL` column to nil renders `NULL` and leaves enforcement to the database. SQLite rejects the statement with a constraint error and changes nothing, except under `UPDATE OR IGNORE`, which skips the row, and `UPDATE OR REPLACE`, which uses the column's default if it has one. To test for `NULL` in a query, use `isNull` and `isNotNull`.
+Setting a `NOT NULL` column to nil is a compile error: `set` on a `Column<String>` takes a `String`. A `.null` in an insert still reaches the database, which rejects it with a constraint error, except under `INSERT OR IGNORE`, which skips the row, and `INSERT OR REPLACE`, which uses the column's default if it has one.
 
 ### Delete
 

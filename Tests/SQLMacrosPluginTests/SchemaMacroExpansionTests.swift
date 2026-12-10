@@ -12,7 +12,7 @@ struct SchemaMacroExpansionTests {
           @Column(.primaryKey) public let id: Int
           @Column(name: "display_name", .unique) public let name: String?
           @Column(default: true) public let active: Bool
-          @Column(.nullable) public let age: Int
+          @Column public let age: Int?
           let ignored: String
       }
       """,
@@ -21,16 +21,16 @@ struct SchemaMacroExpansionTests {
             public let id: Int
             public let name: String?
             public let active: Bool
-            public let age: Int
+            public let age: Int?
             let ignored: String
 
-            public static let id = Column<Int>(name: "id").notNull()
+            public static let id = Column<Int>(name: "id")
 
-            public static let name = Column<String>(name: "display_name").unique()
+            public static let name = Column<String?>(name: "display_name").unique()
 
-            public static let active = Column<Bool>(name: "active").notNull().default(true)
+            public static let active = Column<Bool>(name: "active").default(true)
 
-            public static let age = Column<Int>(name: "age").nullable()
+            public static let age = Column<Int?>(name: "age")
 
             public static let schema = TableSchema(name: "users", columns: [id, name, active, age], primaryKey: ["id"], ifNotExists: true)
         }
@@ -51,7 +51,7 @@ struct SchemaMacroExpansionTests {
         struct Book {
             let id: Int
 
-            static let id = Column<Int>(name: "id").notNull()
+            static let id = Column<Int>(name: "id")
 
             static let schema = TableSchema(name: "book", columns: [id], primaryKey: [], ifNotExists: false)
         }
@@ -60,7 +60,7 @@ struct SchemaMacroExpansionTests {
   }
 
   @Test(
-    "Every optional spelling becomes a nullable column of the wrapped type",
+    "Every optional spelling becomes a column of the optional type",
     arguments: ["Int?", "Int!", "Optional<Int>", "Swift.Optional<Int>"]
   )
   func testOptionalSpellings(type: String) {
@@ -75,7 +75,7 @@ struct SchemaMacroExpansionTests {
         struct A {
             var v: \(type)
 
-            static let v = Column<Int>(name: "v")
+            static let v = Column<Int?>(name: "v")
 
             static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
         }
@@ -96,7 +96,7 @@ struct SchemaMacroExpansionTests {
         struct A {
             let v: String?
 
-            static let v = Column<String>(name: "v")
+            static let v = Column<String?>(name: "v")
 
             static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
         }
@@ -117,7 +117,7 @@ struct SchemaMacroExpansionTests {
         struct A {
             let `order`: Int
 
-            static let `order` = Column<Int>(name: "order").notNull()
+            static let `order` = Column<Int>(name: "order")
 
             static let schema = TableSchema(name: "a", columns: [`order`], primaryKey: [], ifNotExists: false)
         }
@@ -125,24 +125,24 @@ struct SchemaMacroExpansionTests {
     )
   }
 
-  @Test("Composite primary keys use column names and force NOT NULL on optionals")
+  @Test("Composite primary keys use column names")
   func testCompositePrimaryKey() {
     expectExpansion(
       """
       @Schema(primaryKey: ["user_id", "role"])
       struct Membership {
           @Column(name: "user_id") let userId: Int
-          @Column let role: String?
+          @Column let role: String
       }
       """,
       expanded: """
         struct Membership {
             let userId: Int
-            let role: String?
+            let role: String
 
-            static let userId = Column<Int>(name: "user_id").notNull()
+            static let userId = Column<Int>(name: "user_id")
 
-            static let role = Column<String>(name: "role").notNull()
+            static let role = Column<String>(name: "role")
 
             static let schema = TableSchema(name: "membership", columns: [userId, role], primaryKey: ["user_id", "role"], ifNotExists: false)
         }
@@ -183,7 +183,28 @@ struct SchemaMacroExpansionTests {
             func method() {
             }
 
-            static let v = Column<Int>(name: "v").notNull()
+            static let v = Column<Int>(name: "v")
+
+            static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
+        }
+        """
+    )
+  }
+
+  @Test("The macro leaves .nullable to the compiler, which reports it as unavailable")
+  func testNullableFlagIsLeftToTheCompiler() {
+    expectExpansion(
+      """
+      @Schema
+      struct A {
+          @Column(.nullable) let v: Int
+      }
+      """,
+      expanded: """
+        struct A {
+            let v: Int
+
+            static let v = Column<Int>(name: "v")
 
             static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
         }
@@ -356,11 +377,11 @@ private let invalidCases: [InvalidMacroCase] = [
     column: 5
   ),
   schemaError(
-    "nullable column in @Schema(primaryKey:)",
+    "optional column in @Schema(primaryKey:)",
     schema: #"@Schema(primaryKey: ["v"])"#,
-    member: "@Column(.nullable) let v: Int",
-    expandedMember: "let v: Int",
-    message: "primaryKey column 'v' cannot be nullable",
+    member: "@Column let v: Int?",
+    expandedMember: "let v: Int?",
+    message: "primaryKey column 'v' cannot be optional: use a non-optional type such as 'Int'",
     column: 5
   ),
 
@@ -383,15 +404,15 @@ private let invalidCases: [InvalidMacroCase] = [
     "flag passed through a variable",
     member: "@Column(flag) let v: Int",
     expandedMember: "let v: Int",
-    message: "@Column flags must be written directly: .primaryKey, .unique, or .nullable",
+    message: "@Column flags must be written directly: .primaryKey or .unique",
     column: 13
   ),
   schemaError(
-    "primary key and nullable together",
-    member: "@Column(.primaryKey, .nullable) let v: Int",
-    expandedMember: "let v: Int",
-    message: "@Column cannot be both primaryKey and nullable",
-    column: 5
+    "optional primary key",
+    member: "@Column(.primaryKey) let v: Int?",
+    expandedMember: "let v: Int?",
+    message: "a primary key cannot be optional: use a non-optional type such as 'Int'",
+    column: 33
   ),
   InvalidMacroCase(
     name: "duplicate column name",
@@ -448,6 +469,13 @@ private let invalidCases: [InvalidMacroCase] = [
     "nested optional",
     member: "@Column let v: Int??",
     expandedMember: "let v: Int??",
+    message: "@Column does not support nested optional types",
+    column: 20
+  ),
+  schemaError(
+    "nested optional spelled with Swift.Optional",
+    member: "@Column let v: Swift.Optional<Swift.Optional<Int>>",
+    expandedMember: "let v: Swift.Optional<Swift.Optional<Int>>",
     message: "@Column does not support nested optional types",
     column: 20
   ),
@@ -539,7 +567,7 @@ private let invalidCases: [InvalidMacroCase] = [
               let w: Int
           }
 
-          static let v = Column<Int>(name: "v").notNull()
+          static let v = Column<Int>(name: "v")
 
           static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
       }
@@ -564,7 +592,7 @@ private let invalidCases: [InvalidMacroCase] = [
           func f() {
           }
 
-          static let v = Column<Int>(name: "v").notNull()
+          static let v = Column<Int>(name: "v")
 
           static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
       }
@@ -587,7 +615,7 @@ private let invalidCases: [InvalidMacroCase] = [
           let v: Int
           static let s: Int = 1
 
-          static let v = Column<Int>(name: "v").notNull()
+          static let v = Column<Int>(name: "v")
 
           static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
       }
@@ -614,7 +642,7 @@ private let invalidCases: [InvalidMacroCase] = [
               1
           }
 
-          static let v = Column<Int>(name: "v").notNull()
+          static let v = Column<Int>(name: "v")
 
           static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
       }
@@ -637,7 +665,7 @@ private let invalidCases: [InvalidMacroCase] = [
           let v: Int
           let (x, y): (Int, Int)
 
-          static let v = Column<Int>(name: "v").notNull()
+          static let v = Column<Int>(name: "v")
 
           static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
       }

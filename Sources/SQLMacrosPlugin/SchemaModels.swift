@@ -18,8 +18,8 @@ struct StoredColumn {
   let columnName: String
   /// The Swift type of the column, without any optional wrapper.
   let type: String
+  /// An optional property makes a nullable column.
   let isOptional: Bool
-  let isNullable: Bool
   let isUnique: Bool
   let isPrimaryKey: Bool
   let defaultExpression: String?
@@ -29,7 +29,6 @@ struct StoredColumn {
 struct AttributeFlags {
   var included = false
   var explicitName: String?
-  var isNullable = false
   var isUnique = false
   var isPrimaryKey = false
   var defaultExpression: String?

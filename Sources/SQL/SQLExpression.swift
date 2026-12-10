@@ -11,7 +11,8 @@ public protocol SQLOperand<Value>: Selectable {
   associatedtype Value: SQLRepresentable & Sendable
 }
 
-/// A SQL expression whose result has the Swift type `Value`.
+/// A SQL expression whose result has the Swift type `Value`. A `Value` that is optional, such as
+/// `String?`, means the result can be `NULL`.
 ///
 /// The type is what lets the compiler reject `User.name.upper() == 5`, or a `WHERE` on something
 /// that isn't a condition.
@@ -28,146 +29,155 @@ public struct SQLExpression<Value: SQLRepresentable & Sendable>: SQLOperand {
 }
 
 // MARK: - Comparisons
+//
+// `==` and `!=` take a value of the operand's own type, so an optional column takes an optional,
+// and a nil becomes `IS NULL` or `IS NOT NULL`. The orderings take the non-optional type, since
+// comparing with `NULL` never matches: `email > nil` doesn't compile.
+//
+// Two operands compare when their non-optional types match, so `Column<Int>` joins
+// `Column<Int?>` in either direction. Numeric operands also compare across types.
 
-private func compare<L: SQLOperand>(
+private func equality<L: SQLOperand>(
   _ lhs: L,
-  _ comparisonOperator: ComparisonOperator,
-  _ rhs: L.Value
+  _ rhs: L.Value,
+  negated: Bool
 ) -> SQLExpression<Bool> {
-  SQLExpression(.comparison(comparisonOperator, lhs.node, .literal(L.Value.sqlValue(rhs))))
+  let value = L.Value.sqlValue(rhs)
+  if value == .null {
+    return SQLExpression(negated ? .isNotNull(lhs.node) : .isNull(lhs.node))
+  }
+
+  return SQLExpression(.comparison(negated ? .notEquals : .equals, lhs.node, .literal(value)))
 }
 
-private func compare<L: SQLOperand, R: SQLOperand>(
+private func ordering<L: SQLOperand>(
   _ lhs: L,
   _ comparisonOperator: ComparisonOperator,
-  _ rhs: R
-) -> SQLExpression<Bool> where L.Value == R.Value {
+  _ rhs: L.Value.SQLNonOptional
+) -> SQLExpression<Bool> {
+  SQLExpression(
+    .comparison(comparisonOperator, lhs.node, .literal(L.Value.SQLNonOptional.sqlValue(rhs))))
+}
+
+private func compare(
+  _ lhs: some SQLOperand,
+  _ comparisonOperator: ComparisonOperator,
+  _ rhs: some SQLOperand
+) -> SQLExpression<Bool> {
   SQLExpression(.comparison(comparisonOperator, lhs.node, rhs.node))
 }
 
+/// `IS NULL` when `rhs` is nil, otherwise `=`.
 public func == <L: SQLOperand>(lhs: L, rhs: L.Value) -> SQLExpression<Bool> {
-  compare(lhs, .equals, rhs)
+  equality(lhs, rhs, negated: false)
 }
 
+/// `IS NOT NULL` when `rhs` is nil, otherwise `<>`. Like SQL's `<>`, this doesn't match rows
+/// where `lhs` is `NULL`. Use `isNot` to match them too.
 public func != <L: SQLOperand>(lhs: L, rhs: L.Value) -> SQLExpression<Bool> {
-  compare(lhs, .notEquals, rhs)
+  equality(lhs, rhs, negated: true)
 }
 
-public func < <L: SQLOperand>(lhs: L, rhs: L.Value) -> SQLExpression<Bool> {
-  compare(lhs, .lessThan, rhs)
+public func < <L: SQLOperand>(lhs: L, rhs: L.Value.SQLNonOptional) -> SQLExpression<Bool> {
+  ordering(lhs, .lessThan, rhs)
 }
 
-public func <= <L: SQLOperand>(lhs: L, rhs: L.Value) -> SQLExpression<Bool> {
-  compare(lhs, .lessThanOrEqual, rhs)
+public func <= <L: SQLOperand>(lhs: L, rhs: L.Value.SQLNonOptional) -> SQLExpression<Bool> {
+  ordering(lhs, .lessThanOrEqual, rhs)
 }
 
-public func > <L: SQLOperand>(lhs: L, rhs: L.Value) -> SQLExpression<Bool> {
-  compare(lhs, .greaterThan, rhs)
+public func > <L: SQLOperand>(lhs: L, rhs: L.Value.SQLNonOptional) -> SQLExpression<Bool> {
+  ordering(lhs, .greaterThan, rhs)
 }
 
-public func >= <L: SQLOperand>(lhs: L, rhs: L.Value) -> SQLExpression<Bool> {
-  compare(lhs, .greaterThanOrEqual, rhs)
+public func >= <L: SQLOperand>(lhs: L, rhs: L.Value.SQLNonOptional) -> SQLExpression<Bool> {
+  ordering(lhs, .greaterThanOrEqual, rhs)
 }
 
 public func == <L: SQLOperand, R: SQLOperand>(
   lhs: L,
   rhs: R
-) -> SQLExpression<Bool> where L.Value == R.Value {
+) -> SQLExpression<Bool> where L.Value.SQLNonOptional == R.Value.SQLNonOptional {
   compare(lhs, .equals, rhs)
 }
 
 public func != <L: SQLOperand, R: SQLOperand>(
   lhs: L,
   rhs: R
-) -> SQLExpression<Bool> where L.Value == R.Value {
+) -> SQLExpression<Bool> where L.Value.SQLNonOptional == R.Value.SQLNonOptional {
   compare(lhs, .notEquals, rhs)
 }
 
 public func < <L: SQLOperand, R: SQLOperand>(
   lhs: L,
   rhs: R
-) -> SQLExpression<Bool> where L.Value == R.Value {
+) -> SQLExpression<Bool> where L.Value.SQLNonOptional == R.Value.SQLNonOptional {
   compare(lhs, .lessThan, rhs)
 }
 
 public func <= <L: SQLOperand, R: SQLOperand>(
   lhs: L,
   rhs: R
-) -> SQLExpression<Bool> where L.Value == R.Value {
+) -> SQLExpression<Bool> where L.Value.SQLNonOptional == R.Value.SQLNonOptional {
   compare(lhs, .lessThanOrEqual, rhs)
 }
 
 public func > <L: SQLOperand, R: SQLOperand>(
   lhs: L,
   rhs: R
-) -> SQLExpression<Bool> where L.Value == R.Value {
+) -> SQLExpression<Bool> where L.Value.SQLNonOptional == R.Value.SQLNonOptional {
   compare(lhs, .greaterThan, rhs)
 }
 
 public func >= <L: SQLOperand, R: SQLOperand>(
   lhs: L,
   rhs: R
-) -> SQLExpression<Bool> where L.Value == R.Value {
+) -> SQLExpression<Bool> where L.Value.SQLNonOptional == R.Value.SQLNonOptional {
   compare(lhs, .greaterThanOrEqual, rhs)
 }
 
 // MARK: - Numeric comparisons
 
-/// A numeric type that SQL compares by value with the other numeric types, as SQLite compares an
-/// `INTEGER` with a `REAL`. It lets `age.avg() > age` compile, comparing a `Double` with an `Int`.
-public protocol SQLNumeric: SQLRepresentable & Sendable {}
-
-extension Int: SQLNumeric {}
-extension Double: SQLNumeric {}
-
-private func compareNumeric<L: SQLOperand, R: SQLOperand>(
-  _ lhs: L,
-  _ comparisonOperator: ComparisonOperator,
-  _ rhs: R
-) -> SQLExpression<Bool> where L.Value: SQLNumeric, R.Value: SQLNumeric {
-  SQLExpression(.comparison(comparisonOperator, lhs.node, rhs.node))
-}
-
 public func == <L: SQLOperand, R: SQLOperand>(
   lhs: L,
   rhs: R
 ) -> SQLExpression<Bool> where L.Value: SQLNumeric, R.Value: SQLNumeric {
-  compareNumeric(lhs, .equals, rhs)
+  compare(lhs, .equals, rhs)
 }
 
 public func != <L: SQLOperand, R: SQLOperand>(
   lhs: L,
   rhs: R
 ) -> SQLExpression<Bool> where L.Value: SQLNumeric, R.Value: SQLNumeric {
-  compareNumeric(lhs, .notEquals, rhs)
+  compare(lhs, .notEquals, rhs)
 }
 
 public func < <L: SQLOperand, R: SQLOperand>(
   lhs: L,
   rhs: R
 ) -> SQLExpression<Bool> where L.Value: SQLNumeric, R.Value: SQLNumeric {
-  compareNumeric(lhs, .lessThan, rhs)
+  compare(lhs, .lessThan, rhs)
 }
 
 public func <= <L: SQLOperand, R: SQLOperand>(
   lhs: L,
   rhs: R
 ) -> SQLExpression<Bool> where L.Value: SQLNumeric, R.Value: SQLNumeric {
-  compareNumeric(lhs, .lessThanOrEqual, rhs)
+  compare(lhs, .lessThanOrEqual, rhs)
 }
 
 public func > <L: SQLOperand, R: SQLOperand>(
   lhs: L,
   rhs: R
 ) -> SQLExpression<Bool> where L.Value: SQLNumeric, R.Value: SQLNumeric {
-  compareNumeric(lhs, .greaterThan, rhs)
+  compare(lhs, .greaterThan, rhs)
 }
 
 public func >= <L: SQLOperand, R: SQLOperand>(
   lhs: L,
   rhs: R
 ) -> SQLExpression<Bool> where L.Value: SQLNumeric, R.Value: SQLNumeric {
-  compareNumeric(lhs, .greaterThanOrEqual, rhs)
+  compare(lhs, .greaterThanOrEqual, rhs)
 }
 
 // MARK: - Boolean composition
@@ -201,42 +211,86 @@ extension SQLOperand {
     SQLExpression(.isNotNull(node))
   }
 
-  public func isIn(_ values: [Value]) -> SQLExpression<Bool> {
-    SQLExpression(.membership(.inList, node, values.map { .literal(Value.sqlValue($0)) }))
+  /// `IS`, which treats `NULL`s as equal: `email.is(nil)` matches `NULL` rows.
+  public func `is`(_ value: Value) -> SQLExpression<Bool> {
+    SQLExpression(.comparison(.is, node, .literal(Value.sqlValue(value))))
   }
 
-  public func isNotIn(_ values: [Value]) -> SQLExpression<Bool> {
-    SQLExpression(.membership(.notInList, node, values.map { .literal(Value.sqlValue($0)) }))
+  /// `IS NOT`, which treats `NULL`s as equal. Unlike `!=`, `email.isNot("x")` matches rows where
+  /// `email` is `NULL`.
+  public func isNot(_ value: Value) -> SQLExpression<Bool> {
+    SQLExpression(.comparison(.isNot, node, .literal(Value.sqlValue(value))))
   }
 
-  public func isIn<E: SQLOperand>(_ values: [E]) -> SQLExpression<Bool> where E.Value == Value {
+  /// `IS`, comparing with a column or expression and treating `NULL`s as equal.
+  public func `is`<E: SQLOperand>(_ other: E) -> SQLExpression<Bool>
+  where E.Value.SQLNonOptional == Value.SQLNonOptional {
+    SQLExpression(.comparison(.is, node, other.node))
+  }
+
+  /// `IS NOT`, comparing with a column or expression and treating `NULL`s as equal.
+  public func isNot<E: SQLOperand>(_ other: E) -> SQLExpression<Bool>
+  where E.Value.SQLNonOptional == Value.SQLNonOptional {
+    SQLExpression(.comparison(.isNot, node, other.node))
+  }
+
+  // The lists and bounds take non-optional values: a `NULL` in them never matches, and
+  // `NOT IN` with a `NULL` matches no rows at all.
+
+  public func isIn(_ values: [Value.SQLNonOptional]) -> SQLExpression<Bool> {
+    SQLExpression(.membership(.inList, node, values.map(literal)))
+  }
+
+  public func isNotIn(_ values: [Value.SQLNonOptional]) -> SQLExpression<Bool> {
+    SQLExpression(.membership(.notInList, node, values.map(literal)))
+  }
+
+  public func isIn<E: SQLOperand>(_ values: [E]) -> SQLExpression<Bool>
+  where E.Value.SQLNonOptional == Value.SQLNonOptional {
     SQLExpression(.membership(.inList, node, values.map(\.node)))
   }
 
-  public func isNotIn<E: SQLOperand>(_ values: [E]) -> SQLExpression<Bool> where E.Value == Value {
+  public func isNotIn<E: SQLOperand>(_ values: [E]) -> SQLExpression<Bool>
+  where E.Value.SQLNonOptional == Value.SQLNonOptional {
     SQLExpression(.membership(.notInList, node, values.map(\.node)))
   }
 
-  public func between(_ lower: Value, _ upper: Value) -> SQLExpression<Bool> {
-    range(.literal(Value.sqlValue(lower)), .literal(Value.sqlValue(upper)), negated: false)
+  public func between(
+    _ lower: Value.SQLNonOptional,
+    _ upper: Value.SQLNonOptional
+  ) -> SQLExpression<Bool> {
+    range(literal(lower), literal(upper), negated: false)
   }
 
-  public func notBetween(_ lower: Value, _ upper: Value) -> SQLExpression<Bool> {
-    range(.literal(Value.sqlValue(lower)), .literal(Value.sqlValue(upper)), negated: true)
+  public func notBetween(
+    _ lower: Value.SQLNonOptional,
+    _ upper: Value.SQLNonOptional
+  ) -> SQLExpression<Bool> {
+    range(literal(lower), literal(upper), negated: true)
   }
 
   public func between<L: SQLOperand, U: SQLOperand>(
     _ lower: L,
     _ upper: U
-  ) -> SQLExpression<Bool> where L.Value == Value, U.Value == Value {
+  ) -> SQLExpression<Bool>
+  where
+    L.Value.SQLNonOptional == Value.SQLNonOptional, U.Value.SQLNonOptional == Value.SQLNonOptional
+  {
     range(lower.node, upper.node, negated: false)
   }
 
   public func notBetween<L: SQLOperand, U: SQLOperand>(
     _ lower: L,
     _ upper: U
-  ) -> SQLExpression<Bool> where L.Value == Value, U.Value == Value {
+  ) -> SQLExpression<Bool>
+  where
+    L.Value.SQLNonOptional == Value.SQLNonOptional, U.Value.SQLNonOptional == Value.SQLNonOptional
+  {
     range(lower.node, upper.node, negated: true)
+  }
+
+  private func literal(_ value: Value.SQLNonOptional) -> Expression {
+    .literal(Value.SQLNonOptional.sqlValue(value))
   }
 
   private func range(_ lower: Expression, _ upper: Expression, negated: Bool)
@@ -246,7 +300,7 @@ extension SQLOperand {
   }
 }
 
-extension SQLOperand where Value == String {
+extension SQLOperand where Value: SQLText {
   public func like(_ pattern: String) -> SQLExpression<Bool> {
     SQLExpression(.patternMatch(.like, node, .literal(.text(pattern))))
   }
@@ -255,11 +309,11 @@ extension SQLOperand where Value == String {
     SQLExpression(.patternMatch(.notLike, node, .literal(.text(pattern))))
   }
 
-  public func like(_ pattern: some SQLOperand<String>) -> SQLExpression<Bool> {
+  public func like<P: SQLOperand>(_ pattern: P) -> SQLExpression<Bool> where P.Value: SQLText {
     SQLExpression(.patternMatch(.like, node, pattern.node))
   }
 
-  public func notLike(_ pattern: some SQLOperand<String>) -> SQLExpression<Bool> {
+  public func notLike<P: SQLOperand>(_ pattern: P) -> SQLExpression<Bool> where P.Value: SQLText {
     SQLExpression(.patternMatch(.notLike, node, pattern.node))
   }
 }
@@ -267,15 +321,18 @@ extension SQLOperand where Value == String {
 // MARK: - Functions
 
 extension SQLOperand {
+  /// The number of rows where the operand isn't `NULL`.
   public func count() -> SQLExpression<Int> {
     SQLExpression(node.count())
   }
 
-  public func min() -> SQLExpression<Value> {
+  /// Optional, because `MIN` of no rows is `NULL`.
+  public func min() -> SQLExpression<Value.SQLNonOptional?> {
     SQLExpression(node.min())
   }
 
-  public func max() -> SQLExpression<Value> {
+  /// Optional, because `MAX` of no rows is `NULL`.
+  public func max() -> SQLExpression<Value.SQLNonOptional?> {
     SQLExpression(node.max())
   }
 
@@ -283,19 +340,33 @@ extension SQLOperand {
   /// `name.coalesce(with: nick).coalesce(with: "x")` renders `COALESCE("name", "nick", 'x')`.
   ///
   /// One fallback per call is what lets them mix on every supported OS, and it means a call with
-  /// no fallback, which SQLite rejects, can't be written.
+  /// no fallback, which SQLite rejects, can't be written. A non-optional fallback makes the result
+  /// non-optional.
   public func coalesce(with fallback: Value) -> SQLExpression<Value> {
     coalescing(.literal(Value.sqlValue(fallback)))
   }
 
-  /// `COALESCE` with one fallback. See `coalesce(with:)` taking a value.
-  public func coalesce(with fallback: some SQLOperand<Value>) -> SQLExpression<Value> {
+  /// `COALESCE` with a non-optional fallback, so the result is non-optional.
+  public func coalesce<Wrapped>(with fallback: Wrapped) -> SQLExpression<Wrapped>
+  where Value == Wrapped? {
+    coalescing(.literal(Wrapped.sqlValue(fallback)))
+  }
+
+  /// `COALESCE` with a column or expression as the fallback.
+  public func coalesce<E: SQLOperand>(with fallback: E) -> SQLExpression<Value>
+  where E.Value == Value {
+    coalescing(fallback.node)
+  }
+
+  /// `COALESCE` with a non-optional column or expression, so the result is non-optional.
+  public func coalesce<Wrapped, E: SQLOperand>(with fallback: E) -> SQLExpression<Wrapped>
+  where Value == Wrapped?, E.Value == Wrapped {
     coalescing(fallback.node)
   }
 
   /// Adds the fallback to an existing `COALESCE` rather than nesting one, since the result is the
   /// same either way.
-  private func coalescing(_ fallback: Expression) -> SQLExpression<Value> {
+  private func coalescing<Result>(_ fallback: Expression) -> SQLExpression<Result> {
     if case .functionCall(let call) = node, call.name == .coalesce {
       return SQLExpression(
         .functionCall(
@@ -306,16 +377,24 @@ extension SQLOperand {
   }
 }
 
-extension SQLOperand where Value == String {
-  public func lower() -> SQLExpression<String> {
+extension SQLOperand where Value: SQLText {
+  public func lower() -> SQLExpression<Value> {
     SQLExpression(node.lower())
   }
 
-  public func upper() -> SQLExpression<String> {
+  public func upper() -> SQLExpression<Value> {
     SQLExpression(node.upper())
   }
+}
 
+extension SQLOperand where Value == String {
   public func length() -> SQLExpression<Int> {
+    SQLExpression(node.length())
+  }
+}
+
+extension SQLOperand where Value == String? {
+  public func length() -> SQLExpression<Int?> {
     SQLExpression(node.length())
   }
 }
@@ -327,17 +406,24 @@ extension SQLOperand where Value == Data {
   }
 }
 
-extension SQLOperand where Value: Numeric {
-  public func sum() -> SQLExpression<Value> {
-    SQLExpression(node.sum())
-  }
-
-  public func avg() -> SQLExpression<Double> {
-    SQLExpression(node.avg())
+extension SQLOperand where Value == Data? {
+  /// The number of bytes.
+  public func length() -> SQLExpression<Int?> {
+    SQLExpression(node.length())
   }
 }
 
-extension SQLOperand where Value: SignedNumeric {
+extension SQLOperand where Value: SQLNumeric {
+  /// Optional, because `SUM` of no rows is `NULL`.
+  public func sum() -> SQLExpression<Value.SQLNonOptional?> {
+    SQLExpression(node.sum())
+  }
+
+  /// Optional, because `AVG` of no rows is `NULL`.
+  public func avg() -> SQLExpression<Double?> {
+    SQLExpression(node.avg())
+  }
+
   public func abs() -> SQLExpression<Value> {
     SQLExpression(node.abs())
   }

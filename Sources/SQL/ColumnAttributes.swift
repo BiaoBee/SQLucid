@@ -8,6 +8,9 @@
 public enum ColumnFlag: Sendable, Equatable {
   case primaryKey
   case unique
+
+  /// Nullability comes from the property's type, so this flag is gone.
+  @available(*, unavailable, message: "make the property optional instead, such as 'let age: Int?'")
   case nullable
 }
 

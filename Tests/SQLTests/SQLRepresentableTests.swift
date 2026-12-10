@@ -14,4 +14,21 @@ struct SQLRepresentableTests {
     #expect(Date.sqlType == .timestamp)
     #expect(Data.sqlType == .blob)
   }
+
+  @Test("An optional maps to its wrapped type, and nil to NULL")
+  func testOptional() {
+    #expect(Int?.sqlType == .integer)
+    #expect(String?.sqlValue("x") == .text("x"))
+    #expect(String?.sqlValue(nil) == .null)
+  }
+
+  @Test("A column's type decides whether it is nullable")
+  func testNullabilityFromType() {
+    #expect(Column<String?>(name: "a").isNullable)
+    #expect(!Column<String>(name: "a").isNullable)
+    #expect(
+      SQLRenderer().renderCreateTable(
+        TableSchema(name: "t", columns: [Column<Int>(name: "a"), Column<Int?>(name: "b")]))
+        == "CREATE TABLE \"t\" (\"a\" INTEGER NOT NULL, \"b\" INTEGER)")
+  }
 }

@@ -235,27 +235,54 @@ struct TypedExpressionTests {
     #expect(sql(age.count() != score.max()) == "(COUNT(\"age\") <> MAX(\"score\"))")
   }
 
+  @Test("A custom text type and its optional get the text functions")
+  func testCustomTextType() {
+    struct Email: SQLText {
+      static let sqlType: SQLType = .text
+      static func sqlValue(_ value: Email) -> SQLValue { .text("e") }
+    }
+    let email = Column<Email?>(name: "email")
+    let lowered: SQLExpression<Email?> = email.lower()
+
+    #expect(sql(lowered) == "LOWER(\"email\")")
+    #expect(sql(email.like("a%")) == "(\"email\" LIKE 'a%')")
+  }
+
   @Test("Functions and predicates have the result types users see")
   func testResultTypes() {
+    let email = Column<String?>(name: "email")
+    let parentId = Column<Int?>(name: "parent_id")
+    let body = Column<Data>(name: "body")
+    let attachment = Column<Data?>(name: "attachment")
+
     // These annotations are the test: a changed result type fails to compile.
-    let doubles: [SQLExpression<Double>] = [
-      age.avg(), score.avg(), score.sum(), score.abs(), score.min(), score.max(),
-    ]
     let ints: [SQLExpression<Int>] = [
-      age.sum(), age.abs(), age.min(), age.max(), age.count(), name.count(), name.length(),
-      Column<Data>(name: "body").length(), COUNT(*),
+      age.abs(), age.count(), email.count(), name.length(), body.length(), COUNT(*),
+      parentId.coalesce(with: 0), parentId.coalesce(with: age),
+    ]
+    let optionalInts: [SQLExpression<Int?>] = [
+      age.sum(), age.min(), age.max(), parentId.sum(), parentId.min(), parentId.abs(),
+      email.length(), attachment.length(), parentId.coalesce(with: parentId),
+    ]
+    let optionalDoubles: [SQLExpression<Double?>] = [
+      age.avg(), parentId.avg(), score.avg(), score.sum(), score.min(), score.max(),
     ]
     let strings: [SQLExpression<String>] = [
       name.lower(), name.upper(), name.coalesce(with: "x"), name.coalesce(with: nickname),
-      name.min(),
+      email.coalesce(with: "x"), email.coalesce(with: name), email.lower().coalesce(with: "x"),
+    ]
+    let optionalStrings: [SQLExpression<String?>] = [
+      name.min(), email.lower(), email.upper(), email.max(), email.coalesce(with: email),
     ]
     let conditions: [SQLExpression<Bool>] = [
-      age == 1, age == age, age == score, name.like("a"), name.like(nickname), age.between(1, 2),
-      age.notBetween(age, age), age.isIn([1]), age.isIn([age]), age.isNull, active && active,
-      !active, active.coalesce(with: false),
+      age == 1, age == age, age == score, age == parentId, parentId == age, email == nil,
+      email != "x", email.is(nil), email.isNot(name), parentId > 1, name.like("a"),
+      email.like(name), age.between(1, 2), age.notBetween(age, age), parentId.isIn([1]),
+      age.isIn([parentId]), age.isNull, active && active, !active, active.coalesce(with: false),
     ]
 
-    #expect(doubles.count == 6 && ints.count == 9 && strings.count == 5 && conditions.count == 13)
+    #expect(ints.count == 8 && optionalInts.count == 9 && optionalDoubles.count == 6)
+    #expect(strings.count == 7 && optionalStrings.count == 5 && conditions.count == 20)
   }
 
   @Test("Function results can be used as inputs to further functions")

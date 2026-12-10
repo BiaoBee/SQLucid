@@ -22,6 +22,15 @@ struct RendererPreconditionTests {
     }
   }
 
+  @Test("CREATE TABLE with an optional primary key column stops")
+  func testCreateTableWithOptionalPrimaryKey() async {
+    await #expect(processExitsWith: .failure) {
+      let schema = TableSchema(
+        name: "t", columns: [Column<Int?>(name: "a")], primaryKey: ["a"])
+      _ = SQLRenderer().renderCreateTable(schema)
+    }
+  }
+
   @Test("CREATE INDEX without columns stops")
   func testCreateIndexWithoutColumns() async {
     await #expect(processExitsWith: .failure) {
@@ -83,7 +92,7 @@ struct RendererPreconditionTests {
   func testAddNotNullColumnWithoutDefault() async {
     await #expect(processExitsWith: .failure) {
       let schema = TableSchema(name: "t", columns: [Column<Int>(name: "a")])
-      _ = SQLRenderer().render(schema.addColumn(Column<Int>(name: "b").notNull()))
+      _ = SQLRenderer().render(schema.addColumn(Column<Int>(name: "b")))
     }
   }
 

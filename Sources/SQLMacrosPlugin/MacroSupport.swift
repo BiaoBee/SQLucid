@@ -73,7 +73,9 @@ func unwrappedType(from type: TypeSyntax) -> (String, Bool) {
 /// than errors about generated code. Named types are left for the compiler to check against
 /// `SQLRepresentable`, because the macro cannot see their conformances.
 func validateColumnType(_ typeName: String, at node: Syntax) throws {
-  if typeName.hasSuffix("?") || typeName.hasSuffix("!") || typeName.hasPrefix("Optional<") {
+  if typeName.hasSuffix("?") || typeName.hasSuffix("!") || typeName.hasPrefix("Optional<")
+    || typeName.hasPrefix("Swift.Optional<")
+  {
     throw macroError("@Column does not support nested optional types", at: node)
   }
 

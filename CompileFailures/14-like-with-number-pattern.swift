@@ -1,5 +1,5 @@
 // A LIKE pattern must be text.
-// expected-error: 'like'
+// expected-error: cannot convert value of type 'Column<Int>'
 
 import SQL
 

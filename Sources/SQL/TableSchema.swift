@@ -32,9 +32,14 @@ public struct Column<T: SQLRepresentable & Sendable>: ColumnRepresentable, SQLOp
   public let name: String
   public let tableAlias: String?
   public let sqlType: SQLType = T.sqlType
-  public let isNullable: Bool
   public let isUnique: Bool
   public let defaultValue: T?
+
+  /// True when `T` is optional, such as `Column<String?>`. The type is the only source of
+  /// nullability, so `Column<String>` is `NOT NULL`.
+  public var isNullable: Bool {
+    T.self is any OptionalType.Type
+  }
 
   public var defaultSQLValue: SQLValue? {
     defaultValue.map(T.sqlValue)
@@ -43,36 +48,19 @@ public struct Column<T: SQLRepresentable & Sendable>: ColumnRepresentable, SQLOp
   public init(
     name: String,
     tableAlias: String? = nil,
-    isNullable: Bool = true,
     isUnique: Bool = false,
     defaultValue: T? = nil
   ) {
     self.name = name
     self.tableAlias = tableAlias
-    self.isNullable = isNullable
     self.isUnique = isUnique
     self.defaultValue = defaultValue
-  }
-
-  public func nullable(_ isNullable: Bool = true) -> Column {
-    Column(
-      name: name,
-      tableAlias: tableAlias,
-      isNullable: isNullable,
-      isUnique: isUnique,
-      defaultValue: defaultValue
-    )
-  }
-
-  public func notNull(_ isNotNull: Bool = true) -> Column {
-    nullable(!isNotNull)
   }
 
   public func unique(_ isUnique: Bool = true) -> Column {
     Column(
       name: name,
       tableAlias: tableAlias,
-      isNullable: isNullable,
       isUnique: isUnique,
       defaultValue: defaultValue
     )
@@ -82,7 +70,6 @@ public struct Column<T: SQLRepresentable & Sendable>: ColumnRepresentable, SQLOp
     Column(
       name: name,
       tableAlias: tableAlias,
-      isNullable: isNullable,
       isUnique: isUnique,
       defaultValue: value
     )
@@ -92,7 +79,6 @@ public struct Column<T: SQLRepresentable & Sendable>: ColumnRepresentable, SQLOp
     Column(
       name: name,
       tableAlias: alias,
-      isNullable: isNullable,
       isUnique: isUnique,
       defaultValue: defaultValue
     )

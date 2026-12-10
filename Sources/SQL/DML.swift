@@ -145,23 +145,19 @@ public enum DMLStatement: Sendable {
 }
 
 extension Column where T: SQLRepresentable {
+  /// Sets the column to `value`. Only an optional column takes nil, which sets it to `NULL`, so
+  /// `User.name.set(nil)` doesn't compile when `name` is a `Column<String>`.
   public func set(_ value: T) -> UpdateAssignment {
     UpdateAssignment(column: name, value: .literal(T.sqlValue(value)))
   }
 
-  /// Sets the column to `value`, or to `NULL` if `value` is nil.
-  ///
-  /// `value` is often runtime data, so a nil here is not treated as a programmer error. The
-  /// database enforces `NOT NULL`, and reports a violation as an error the caller can handle.
-  public func set(_ value: T?) -> UpdateAssignment {
-    guard let value else {
-      return UpdateAssignment(column: name, value: .literal(.null))
-    }
-
-    return set(value)
+  public func set<E: SQLOperand>(_ expression: E) -> UpdateAssignment where E.Value == T {
+    UpdateAssignment(column: name, value: expression.node)
   }
 
-  public func set<E: SQLOperand>(_ expression: E) -> UpdateAssignment where E.Value == T {
+  /// Sets an optional column from a non-optional column or expression.
+  public func set<Wrapped, E: SQLOperand>(_ expression: E) -> UpdateAssignment
+  where T == Wrapped?, E.Value == Wrapped {
     UpdateAssignment(column: name, value: expression.node)
   }
 

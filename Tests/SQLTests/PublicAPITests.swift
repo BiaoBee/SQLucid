@@ -25,7 +25,8 @@ typealias FoundationExpression = Expression<Int, Int>
 struct PublicAPITests {
   @Test("Queries can be written with public names, alongside Foundation")
   func testPublicExpressions() {
-    let condition: SQLExpression<Bool> = (PublicAPIAccount.name.upper() == "A") && PublicAPIAccount.active
+    let condition: SQLExpression<Bool> =
+      (PublicAPIAccount.name.upper() == "A") && PublicAPIAccount.active
     let query = PublicAPIAccount.schema.select([PublicAPIAccount.id, COUNT(*)]).where(condition)
 
     #expect(

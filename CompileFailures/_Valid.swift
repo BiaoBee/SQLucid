@@ -18,4 +18,10 @@ func valid() {
   _ = table.delete(where: age < 1)
   _ = table.delete()
   _ = table.update(assignments: [age.set(name.length())], where: active)
+  _ = table.update(assignments: [email.set(nil), email.set(name), parentId.set(age.max())])
+  _ = table.select().where(email == nil && email != "x" && email.isNot(name) && parentId > 1)
+  _ = age == parentId && parentId == age && parentId.isIn([1]) && email.like("a%")
+  let total: SQLExpression<Int> = age.sum().coalesce(with: 0)
+  let lowered: SQLExpression<String> = email.lower().coalesce(with: name)
+  _ = (total, lowered)
 }

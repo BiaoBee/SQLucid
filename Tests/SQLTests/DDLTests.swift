@@ -6,10 +6,10 @@ import Testing
 struct DDLTests {
   @Test("CREATE TABLE renders constraints and primary key")
   func testCreateTableWithConstraintsAndPrimaryKey() async throws {
-    let id = Column<Int>(name: "id").notNull()
-    let email = Column<String>(name: "email").notNull().unique()
-    let active = Column<Bool>(name: "active").notNull().default(true)
-    let age = Column<Int>(name: "age")  // nullable by default
+    let id = Column<Int>(name: "id")
+    let email = Column<String>(name: "email").unique()
+    let active = Column<Bool>(name: "active").default(true)
+    let age = Column<Int?>(name: "age")  // nullable, because the type is optional
 
     #expect(active.defaultValue == true)
 
@@ -30,8 +30,8 @@ struct DDLTests {
 
   @Test("CREATE TABLE renders a composite primary key")
   func testCreateTableWithCompositePrimaryKey() async throws {
-    let userId = Column<Int>(name: "user_id").notNull()
-    let role = Column<String>(name: "role").notNull()
+    let userId = Column<Int>(name: "user_id")
+    let role = Column<String>(name: "role")
 
     let memberships = TableSchema(
       name: "memberships",
@@ -104,8 +104,8 @@ struct DDLTests {
       primaryKey: ["id"]
     )
 
-    let addEmail = users.addColumn(Column<String>(name: "email").notNull().default(""))
-    let addAge = users.addColumn(Column<Int>(name: "age").default(18))
+    let addEmail = users.addColumn(Column<String>(name: "email").default(""))
+    let addAge = users.addColumn(Column<Int?>(name: "age").default(18))
 
     #expect(
       SQLRenderer().render(users.rename(to: "accounts"))

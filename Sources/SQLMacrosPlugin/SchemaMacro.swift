@@ -36,13 +36,11 @@ public struct SchemaMacro: MemberMacro {
     let columnMembers = columns.map { column -> DeclSyntax in
       let defaultSuffix = column.defaultExpression.map { ".default(\($0))" } ?? ""
       let uniqueSuffix = column.isUnique ? ".unique()" : ""
-      let nullableSuffix =
-        primaryKeyColumns.contains(column.columnName)
-        ? ".notNull()"
-        : (column.isNullable ? ".nullable()" : (column.isOptional ? "" : ".notNull()"))
+      // The column's type carries its nullability, so every optional spelling becomes `T?`.
+      let columnType = column.isOptional ? "\(column.type)?" : column.type
       return DeclSyntax(
         stringLiteral:
-          "\(accessPrefix)static let \(column.propertyName) = Column<\(column.type)>(name: \(swiftStringLiteral(column.columnName)))\(nullableSuffix)\(uniqueSuffix)\(defaultSuffix)"
+          "\(accessPrefix)static let \(column.propertyName) = Column<\(columnType)>(name: \(swiftStringLiteral(column.columnName)))\(uniqueSuffix)\(defaultSuffix)"
       )
     }
 
@@ -96,9 +94,9 @@ public struct SchemaMacro: MemberMacro {
         throw macroError("primaryKey lists '\(name)' more than once", at: Syntax(node))
       }
 
-      if column.isNullable {
+      if column.isOptional {
         throw macroError(
-          "primaryKey column '\(name)' cannot be nullable",
+          "primaryKey column '\(name)' cannot be optional: use a non-optional type such as '\(column.type)'",
           at: column.sourceNode
         )
       }

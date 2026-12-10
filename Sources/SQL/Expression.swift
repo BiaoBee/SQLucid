@@ -29,6 +29,8 @@ enum ComparisonOperator: Sendable, Equatable {
   case lessThanOrEqual
   case greaterThan
   case greaterThanOrEqual
+  case `is`
+  case isNot
 
   var sqlToken: String {
     switch self {
@@ -38,6 +40,8 @@ enum ComparisonOperator: Sendable, Equatable {
     case .lessThanOrEqual: "<="
     case .greaterThan: ">"
     case .greaterThanOrEqual: ">="
+    case .is: "IS"
+    case .isNot: "IS NOT"
     }
   }
 }

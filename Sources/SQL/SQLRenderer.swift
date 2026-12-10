@@ -58,10 +58,12 @@ public struct SQLRenderer {
   public func renderCreateTable(_ schema: TableSchema) -> String {
     precondition(!schema.columns.isEmpty, "CREATE TABLE requires at least one column")
     for name in schema.primaryKey {
-      precondition(
-        schema.columns.contains { $0.name == name },
-        "PRIMARY KEY column '\(name)' is not a column of table '\(schema.name)'"
-      )
+      guard let column = schema.columns.first(where: { $0.name == name }) else {
+        preconditionFailure(
+          "PRIMARY KEY column '\(name)' is not a column of table '\(schema.name)'")
+      }
+      // SQLite lets NULL into most primary keys, so an optional key column is a mistake.
+      precondition(!column.isNullable, "PRIMARY KEY column '\(name)' cannot be optional")
     }
 
     let ifNotExists = schema.ifNotExists ? " IF NOT EXISTS" : ""

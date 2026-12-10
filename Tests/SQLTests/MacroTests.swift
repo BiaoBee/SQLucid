@@ -16,7 +16,7 @@ struct MacroTests {
     @Column(.primaryKey) let id: Int
     @Column(.unique) let email: String
     @Column(default: "Anonymous") let name: String
-    @Column(.nullable) let age: Int
+    @Column let age: Int?
     @Column(default: true) let active: Bool
     @Column let notes: String?
     let ignored: String

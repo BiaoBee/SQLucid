@@ -100,8 +100,11 @@ func storedColumns(in structDecl: StructDeclSyntax) throws -> [StoredColumn] {
       let (typeName, isOptional) = unwrappedType(from: typeAnnotation.type)
       try validateColumnType(typeName, at: Syntax(typeAnnotation.type))
 
-      if attributeFlags.isPrimaryKey && attributeFlags.isNullable {
-        throw macroError("@Column cannot be both primaryKey and nullable", at: sourceNode)
+      if attributeFlags.isPrimaryKey && isOptional {
+        throw macroError(
+          "a primary key cannot be optional: use a non-optional type such as '\(typeName)'",
+          at: Syntax(typeAnnotation.type)
+        )
       }
 
       if let defaultExpression = attributeFlags.defaultExpression {
@@ -124,7 +127,6 @@ func storedColumns(in structDecl: StructDeclSyntax) throws -> [StoredColumn] {
           columnName: columnName,
           type: typeName,
           isOptional: isOptional,
-          isNullable: attributeFlags.isNullable,
           isUnique: attributeFlags.isUnique,
           isPrimaryKey: attributeFlags.isPrimaryKey,
           // A nil default is the same as having no default: the column is NULL when omitted.
@@ -180,10 +182,12 @@ func applyColumnFlag(_ expression: ExprSyntax, to flags: inout AttributeFlags) t
   case "unique":
     flags.isUnique = true
   case "nullable":
-    flags.isNullable = true
+    // `ColumnFlag.nullable` is unavailable, so the compiler already reports it with a message
+    // saying what to write instead. Reporting it here too would show the error twice.
+    break
   default:
     throw macroError(
-      "@Column flags must be written directly: .primaryKey, .unique, or .nullable",
+      "@Column flags must be written directly: .primaryKey or .unique",
       at: Syntax(expression)
     )
   }

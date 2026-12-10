@@ -56,7 +56,7 @@
       @Column(.primaryKey) let id: Int
       @Column(.unique) let email: String
       @Column(default: "Anonymous") let name: String
-      @Column(.nullable) let age: Int
+      @Column let age: Int?
       @Column(default: true) let active: Bool
       @Column(default: nil) let notes: String?
     }
@@ -86,12 +86,12 @@
     @Schema(name: "samples")
     struct Sample {
       @Column(.primaryKey) let id: Int
-      @Column(.nullable) let n: Int
-      @Column(.nullable) let m: Int
-      @Column(.nullable) let x: Double
-      @Column(.nullable) let label: String
-      @Column(.nullable) let alt: String
-      @Column(.nullable) let delta: Int
+      @Column let n: Int?
+      @Column let m: Int?
+      @Column let x: Double?
+      @Column let label: String?
+      @Column let alt: String?
+      @Column let delta: Int?
     }
 
     private let renderer = SQLRenderer()
@@ -197,7 +197,7 @@
       let schema = TableSchema(
         name: "items",
         columns: [
-          Column<Int>(name: "id").notNull(),
+          Column<Int>(name: "id"),
           Column<String>(name: "name").default("it's"),
           Column<Double>(name: "price").default(1.5),
           Column<Date>(name: "created").default(Date(timeIntervalSince1970: 0)),
@@ -210,7 +210,7 @@
       try database.run(
         renderer.render(.createIndex(schema.index(name: "i", columns: ["name"], isUnique: true))))
       try database.run(renderer.render(.dropIndex(name: "i", ifExists: true)))
-      try database.run(renderer.render(.alterTable(schema.addColumn(Column<Int>(name: "extra")))))
+      try database.run(renderer.render(.alterTable(schema.addColumn(Column<Int?>(name: "extra")))))
       try database.run(renderer.render(.alterTable(schema.renameColumn("extra", to: "more"))))
       try database.run(renderer.render(.alterTable(schema.rename(to: "things"))))
       try database.run("INSERT INTO things (id) VALUES (1)")
@@ -276,7 +276,7 @@
       let database = try SQLiteDatabase()
       let schema = TableSchema(
         name: "t",
-        columns: [Column<Int>(name: "id"), Column<String>(name: "label").default("fallback")]
+        columns: [Column<Int>(name: "id"), Column<String?>(name: "label").default("fallback")]
       )
       try database.run(renderer.renderCreateTable(schema))
       try database.run(renderer.render(schema.insert(columns: ["id"], rows: [[.integer(1)]])))
@@ -356,28 +356,8 @@
       }
     }
 
-    @Test("Setting a NOT NULL column to nil fails in the database and changes nothing")
-    func testSetNilOnNotNullColumnIsRejected() throws {
-      let database = try makeDatabaseWithUsers()
-      let missing: String? = nil
-      let before = try database.run("SELECT * FROM users ORDER BY id")
-
-      let statements = [
-        // The valid notes assignment must be undone along with the rejected one.
-        User.schema.update(assignments: [User.notes.set("x"), User.email.set(missing)]),
-        User.schema.update(assignments: [User.email.set(nil)], where: User.id == 1),
-      ]
-
-      for statement in statements {
-        #expect {
-          try database.run(renderer.render(statement))
-        } throws: { error in
-          String(describing: error).contains("NOT NULL constraint failed: users.email")
-        }
-      }
-
-      #expect(try database.run("SELECT * FROM users ORDER BY id") == before)
-    }
+    // `set(nil)` on a NOT NULL column no longer compiles, but `[SQLValue]` inserts can still send
+    // a NULL until milestone 6 makes them typed. These pin how SQLite then behaves.
 
     @Test("A rejected NULL leaves an open transaction usable")
     func testRejectedNullInTransaction() throws {
@@ -388,45 +368,47 @@
         renderer.render(
           User.schema.update(assignments: [User.notes.set("kept")], where: User.id == 1)))
       #expect(throws: SQLiteError.self) {
-        try database.run(renderer.render(User.schema.update(assignments: [User.email.set(nil)])))
+        try database.run(
+          renderer.render(
+            User.schema.insert(columns: [User.id, User.email], rows: [[.integer(9), .null]])))
       }
       try database.run("COMMIT")
 
       #expect(
-        try database.run("SELECT notes, email FROM users WHERE id = 1") == [
-          ["kept", "a@example.com"]
+        try database.run("SELECT id, notes FROM users ORDER BY id") == [
+          ["1", "kept"], ["2", nil],
         ])
     }
 
-    @Test("UPDATE OR IGNORE silently skips a NULL in a NOT NULL column")
+    @Test("INSERT OR IGNORE silently skips a row with NULL in a NOT NULL column")
     func testOrIgnoreSkipsNull() throws {
       let database = try makeDatabaseWithUsers()
       let before = try database.run("SELECT * FROM users ORDER BY id")
 
       try database.run(
-        renderer.render(User.schema.update(assignments: [User.email.set(nil)], mode: .orIgnore)))
+        renderer.render(
+          User.schema.insert(
+            columns: [User.id, User.email], rows: [[.integer(9), .null]], mode: .orIgnore)))
 
       #expect(try database.run("SELECT * FROM users ORDER BY id") == before)
     }
 
-    @Test("UPDATE OR REPLACE turns NULL into the default, or fails when there is none")
+    @Test("INSERT OR REPLACE turns NULL into the default, or fails when there is none")
     func testOrReplaceWithNull() throws {
       let database = try makeDatabaseWithUsers()
-      try database.run(
-        renderer.render(
-          User.schema.update(assignments: [User.name.set("Named")], where: User.id == 1)))
 
       try database.run(
         renderer.render(
-          User.schema.update(
-            assignments: [User.name.set(nil)], where: User.id == 1, mode: .orReplace)))
-      #expect(try database.run("SELECT name FROM users WHERE id = 1") == [["Anonymous"]])
+          User.schema.insert(
+            columns: [User.id, User.email, User.name],
+            rows: [[.integer(9), .text("c@example.com"), .null]], mode: .orReplace)))
+      #expect(try database.run("SELECT name FROM users WHERE id = 9") == [["Anonymous"]])
 
       #expect(throws: SQLiteError.self) {
         try database.run(
           renderer.render(
-            User.schema.update(
-              assignments: [User.email.set(nil)], where: User.id == 1, mode: .orReplace)))
+            User.schema.insert(
+              columns: [User.id, User.email], rows: [[.integer(10), .null]], mode: .orReplace)))
       }
     }
 
@@ -435,8 +417,8 @@
       let database = try makeDatabaseWithUsers()
 
       try database.run(
-        renderer.render(User.schema.addColumn(Column<Int>(name: "score").notNull().default(0))))
-      try database.run(renderer.render(User.schema.addColumn(Column<String>(name: "bio"))))
+        renderer.render(User.schema.addColumn(Column<Int>(name: "score").default(0))))
+      try database.run(renderer.render(User.schema.addColumn(Column<String?>(name: "bio"))))
 
       #expect(try database.run("SELECT score, bio FROM users WHERE id = 1") == [["0", nil]])
     }
@@ -597,6 +579,101 @@
       #expect(try ids((Sample.n == 4) || (Sample.label == "C")) == [["1"], ["3"]])
       #expect(try ids(Sample.n.isNotIn([4, 6])) == [["2"]])
       #expect(try ids(Sample.label.notLike("A%")) == [["2"], ["3"]])
+    }
+
+    @Test(
+      "nil comparisons, <> and IS NOT each return the right rows",
+      arguments: [
+        // c and d are ('x', 'x'), ('y', 'x'), (NULL, 'x') and (NULL, NULL), with ids 1 to 4.
+        ("c == nil", "(\"c\" IS NULL)", ["3", "4"]),
+        ("c != nil", "(\"c\" IS NOT NULL)", ["1", "2"]),
+        ("c == \"x\"", "(\"c\" = 'x')", ["1"]),
+        ("c != \"x\"", "(\"c\" <> 'x')", ["2"]),
+        ("c.is(\"x\")", "(\"c\" IS 'x')", ["1"]),
+        ("c.isNot(\"x\")", "(\"c\" IS NOT 'x')", ["2", "3", "4"]),
+        ("c.is(nil)", "(\"c\" IS NULL)", ["3", "4"]),
+        ("c.isNot(nil)", "(\"c\" IS NOT NULL)", ["1", "2"]),
+        ("c == missing", "(\"c\" IS NULL)", ["3", "4"]),
+        ("c != missing", "(\"c\" IS NOT NULL)", ["1", "2"]),
+        ("c == present", "(\"c\" = 'y')", ["2"]),
+        ("c != present", "(\"c\" <> 'y')", ["1"]),
+        ("c == d", "(\"c\" = \"d\")", ["1"]),
+        ("c != d", "(\"c\" <> \"d\")", ["2"]),
+        ("c.is(d)", "(\"c\" IS \"d\")", ["1", "4"]),
+        ("c.isNot(d)", "(\"c\" IS NOT \"d\")", ["2", "3"]),
+      ])
+    func testNullComparisons(swift: String, sql: String, expected: [String]) throws {
+      let id = Column<Int>(name: "id")
+      let c = Column<String?>(name: "c")
+      let d = Column<String?>(name: "d")
+      let missing: String? = nil
+      let present: String? = "y"
+      let conditions: [String: SQLExpression<Bool>] = [
+        "c == nil": c == nil, "c != nil": c != nil, "c == \"x\"": c == "x", "c != \"x\"": c != "x",
+        "c.is(\"x\")": c.is("x"), "c.isNot(\"x\")": c.isNot("x"), "c.is(nil)": c.is(nil),
+        "c.isNot(nil)": c.isNot(nil), "c == missing": c == missing, "c != missing": c != missing,
+        "c == present": c == present, "c != present": c != present, "c == d": c == d,
+        "c != d": c != d, "c.is(d)": c.is(d), "c.isNot(d)": c.isNot(d),
+      ]
+      let table = TableSchema(name: "t", columns: [id, c, d])
+      let database = try SQLiteDatabase()
+      try database.run(renderer.renderCreateTable(table))
+      try database.run(
+        renderer.render(
+          table.insert(
+            columns: [id, c, d],
+            rows: [
+              [.integer(1), .text("x"), .text("x")], [.integer(2), .text("y"), .text("x")],
+              [.integer(3), .null, .text("x")], [.integer(4), .null, .null],
+            ])))
+
+      let condition = try #require(conditions[swift])
+      #expect(renderer.render(condition) == sql)
+      #expect(
+        try database.run(renderer.render(table.select([id]).where(condition)))
+          == expected.map { [$0] })
+    }
+
+    @Test("Aggregates of no rows are NULL, and a non-optional fallback replaces it")
+    func testEmptyAggregates() throws {
+      let database = try makeDatabaseWithSamples()
+      try database.run(renderer.render(Sample.schema.delete()))
+
+      func value(_ item: some Selectable) throws -> String? {
+        try database.run(renderer.render(Sample.schema.select([item])))[0][0]
+      }
+
+      #expect(try value(Sample.id.sum()) == nil)
+      #expect(try value(Sample.id.avg()) == nil)
+      #expect(try value(Sample.id.min()) == nil)
+      #expect(try value(Sample.id.max()) == nil)
+      #expect(try value(Sample.id.count()) == "0")
+      let total: SQLExpression<Int> = Sample.id.sum().coalesce(with: 0)
+      #expect(try value(total) == "0")
+    }
+
+    @Test("A non-optional column joins an optional one in either direction")
+    func testJoinOptionalForeignKey() throws {
+      let database = try makeDatabaseWithUsers()
+      let ownerId = Column<Int?>(name: "owner_id")
+      let label = Column<String>(name: "label")
+      let tags = TableSchema(name: "tags", columns: [ownerId, label])
+      try database.run(renderer.renderCreateTable(tags))
+      try database.run(
+        renderer.render(
+          tags.insert(
+            columns: [ownerId, label], rows: [[.integer(2), .text("b")], [.null, .text("none")]])))
+
+      let users = User.schema.aliased("u")
+      let tagged = tags.aliased("g")
+      let userId = users.column(Int.self, "id")
+      let tagOwner = tagged.column(Int?.self, "owner_id")
+      let tagLabel = tagged.column(String.self, "label")
+
+      for condition in [userId == tagOwner, tagOwner == userId] {
+        let query = users.select([userId, tagLabel]).join(tagged, on: condition)
+        #expect(try database.run(renderer.render(query)) == [["2", "b"]])
+      }
     }
 
     @Test("An empty IN list matches nothing")
