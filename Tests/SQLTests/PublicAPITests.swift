@@ -31,12 +31,12 @@ struct PublicAPITests {
 
     #expect(
       SQLRenderer().render(query)
-        == "SELECT \"id\", COUNT(*) FROM \"accounts\" WHERE ((UPPER(\"name\") = 'A') AND \"active\")"
+        == "SELECT \"accounts\".\"id\", COUNT(*) FROM \"accounts\" WHERE ((UPPER(\"accounts\".\"name\") = 'A') AND \"accounts\".\"active\")"
     )
   }
 
   @Test("Expressions can be rendered on their own")
   func testRenderingAnExpression() {
-    #expect(SQLRenderer().render(PublicAPIAccount.name.lower()) == "LOWER(\"name\")")
+    #expect(SQLRenderer().render(PublicAPIAccount.name.lower()) == "LOWER(\"accounts\".\"name\")")
   }
 }

@@ -19,6 +19,16 @@ public struct SchemaMacro: MemberMacro {
       throw macroError("@Schema can only be attached to a struct", at: Syntax(node))
     }
 
+    // The SQLTable conformance is an extension at file scope, which can't see a private type
+    // nested in another one.
+    let isPrivate = structDecl.modifiers.contains { $0.name.tokenKind == .keyword(.private) }
+    if isPrivate && !context.lexicalContext.isEmpty {
+      throw macroError(
+        "@Schema can't be used on a private struct nested in another type: make it fileprivate",
+        at: Syntax(node)
+      )
+    }
+
     let options = try parseOptions(from: node)
     let tableName = options.name ?? structDecl.name.text.lowercased()
     let accessPrefix = accessModifierPrefix(from: structDecl.modifiers)
@@ -40,7 +50,7 @@ public struct SchemaMacro: MemberMacro {
       let columnType = column.isOptional ? "\(column.type)?" : column.type
       return DeclSyntax(
         stringLiteral:
-          "\(accessPrefix)static let \(column.propertyName) = Column<\(columnType)>(name: \(swiftStringLiteral(column.columnName)))\(uniqueSuffix)\(defaultSuffix)"
+          "\(accessPrefix)static let \(column.propertyName) = Column<\(columnType)>(name: \(swiftStringLiteral(column.columnName)), table: \(swiftStringLiteral(tableName)))\(uniqueSuffix)\(defaultSuffix)"
       )
     }
 
@@ -52,7 +62,32 @@ public struct SchemaMacro: MemberMacro {
         "\(accessPrefix)static let schema = TableSchema(name: \(swiftStringLiteral(tableName)), columns: [\(schemaColumns)], primaryKey: [\(primaryKey)], ifNotExists: \(options.ifNotExists ? "true" : "false"))"
     )
 
-    return columnMembers + [schemaMember]
+    let aliasedColumns = columns.map { column -> String in
+      let columnType = column.isOptional ? "\(column.type)?" : column.type
+      return """
+            \(accessPrefix)var \(column.propertyName): Column<\(columnType)> {
+                Column<\(columnType)>(name: \(swiftStringLiteral(column.columnName)), table: sqlAlias)
+            }
+        """
+    }.joined(separator: "\n")
+
+    // The struct's own name, so `Table` refers to it from inside the nested `Aliased`.
+    let aliasedMember = DeclSyntax(
+      stringLiteral: """
+        \(accessPrefix)struct Aliased: SQLTableAlias {
+            \(accessPrefix)typealias Table = \(structDecl.name.text)
+            \(accessPrefix)let sqlAlias: String
+        \(aliasedColumns)
+        }
+        """
+    )
+
+    let asMember = DeclSyntax(
+      stringLiteral:
+        "\(accessPrefix)static func `as`(_ alias: String) -> Aliased { Aliased(sqlAlias: alias) }"
+    )
+
+    return columnMembers + [schemaMember, aliasedMember, asMember]
   }
 
   public static func expansion(
@@ -103,5 +138,26 @@ public struct SchemaMacro: MemberMacro {
     }
 
     return options.primaryKey
+  }
+}
+
+/// Adds the `SQLTable` conformance. The member expansion reports invalid input, so this adds
+/// nothing then: a conformance without the generated `schema` would only add a second error.
+extension SchemaMacro: ExtensionMacro {
+  public static func expansion(
+    of node: AttributeSyntax,
+    attachedTo declaration: some DeclGroupSyntax,
+    providingExtensionsOf type: some TypeSyntaxProtocol,
+    conformingTo protocols: [TypeSyntax],
+    in context: some MacroExpansionContext
+  ) throws -> [ExtensionDeclSyntax] {
+    guard !protocols.isEmpty,
+      (try? expansion(of: node, providingMembersOf: declaration, in: context)) != nil
+    else {
+      return []
+    }
+
+    let conformances = protocols.map(\.trimmedDescription).joined(separator: ", ")
+    return [try ExtensionDeclSyntax("extension \(type.trimmed): \(raw: conformances) {}")]
   }
 }

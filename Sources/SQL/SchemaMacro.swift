@@ -6,6 +6,7 @@
 //
 
 @attached(member, names: arbitrary)
+@attached(extension, conformances: SQLTable)
 public macro Schema(
   name: String? = nil,
   primaryKey: [String] = [],

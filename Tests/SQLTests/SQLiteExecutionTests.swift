@@ -68,6 +68,19 @@
       @Column let title: String
     }
 
+    @Schema(name: "tags")
+    struct Tag {
+      @Column(name: "owner_id") let ownerId: Int?
+      @Column let label: String
+    }
+
+    @Schema(name: "employees")
+    struct Employee {
+      @Column(.primaryKey) let id: Int
+      @Column let name: String
+      @Column(name: "manager_id") let managerId: Int?
+    }
+
     // The composite primary key example from the README.
     @Schema(primaryKey: ["user_id", "role"])
     struct Membership {
@@ -655,23 +668,15 @@
     @Test("A non-optional column joins an optional one in either direction")
     func testJoinOptionalForeignKey() throws {
       let database = try makeDatabaseWithUsers()
-      let ownerId = Column<Int?>(name: "owner_id")
-      let label = Column<String>(name: "label")
-      let tags = TableSchema(name: "tags", columns: [ownerId, label])
-      try database.run(renderer.renderCreateTable(tags))
+      try database.run(renderer.renderCreateTable(Tag.schema))
       try database.run(
         renderer.render(
-          tags.insert(
-            columns: [ownerId, label], rows: [[.integer(2), .text("b")], [.null, .text("none")]])))
+          Tag.schema.insert(
+            columns: [Tag.ownerId, Tag.label],
+            rows: [[.integer(2), .text("b")], [.null, .text("none")]])))
 
-      let users = User.schema.aliased("u")
-      let tagged = tags.aliased("g")
-      let userId = users.column(Int.self, "id")
-      let tagOwner = tagged.column(Int?.self, "owner_id")
-      let tagLabel = tagged.column(String.self, "label")
-
-      for condition in [userId == tagOwner, tagOwner == userId] {
-        let query = users.select([userId, tagLabel]).join(tagged, on: condition)
+      for condition in [User.id == Tag.ownerId, Tag.ownerId == User.id] {
+        let query = User.schema.select([User.id, Tag.label]).join(Tag.self, on: condition)
         #expect(try database.run(renderer.render(query)) == [["2", "b"]])
       }
     }
@@ -682,7 +687,7 @@
 
       let query = User.schema.select().where(User.id.isIn([]))
 
-      #expect(renderer.render(query) == "SELECT * FROM \"users\" WHERE (\"id\" IN ())")
+      #expect(renderer.render(query) == "SELECT * FROM \"users\" WHERE (\"users\".\"id\" IN ())")
       #expect(try database.run(renderer.render(query)).isEmpty)
     }
 
@@ -693,14 +698,15 @@
       try database.run(
         renderer.render(Post.schema.insert([.integer(9), .integer(2), .text("Hi")])))
 
-      let users = User.schema.aliased("u")
-      let posts = Post.schema.aliased("p")
-      let query =
-        users
-        .select([users.column(String.self, "email"), posts.column(String.self, "title")])
-        .join(posts, on: users.column(Int.self, "id") == posts.column(Int.self, "user_id"))
+      let user = User.as("u")
+      let post = Post.as("p")
+      let aliased = user.select([user.email, post.title]).join(post, on: user.id == post.userId)
+      let unaliased = User.schema
+        .select([User.email, Post.title])
+        .join(Post.self, on: User.id == Post.userId)
 
-      #expect(try database.run(renderer.render(query)) == [["b@example.com", "Hi"]])
+      #expect(try database.run(renderer.render(aliased)) == [["b@example.com", "Hi"]])
+      #expect(try database.run(renderer.render(unaliased)) == [["b@example.com", "Hi"]])
     }
 
     @Test("A left join keeps a user without posts, with NULL post columns")
@@ -710,12 +716,9 @@
       try database.run(
         renderer.render(Post.schema.insert([.integer(9), .integer(2), .text("Hi")])))
 
-      let users = User.schema.aliased("u")
-      let posts = Post.schema.aliased("p")
-      let query =
-        users
-        .select([users.column(String.self, "email"), posts.column(String.self, "title")])
-        .leftJoin(posts, on: users.column(Int.self, "id") == posts.column(Int.self, "user_id"))
+      let user = User.as("u")
+      let post = Post.as("p")
+      let query = user.select([user.email, post.title]).leftJoin(post, on: user.id == post.userId)
 
       #expect(
         renderer.render(query)
@@ -725,6 +728,53 @@
         try database.run(renderer.render(query)) == [
           ["a@example.com", nil], ["b@example.com", "Hi"],
         ])
+    }
+
+    @Test("A self-join uses only typed columns, and a left self-join keeps rows without a match")
+    func testSelfJoin() throws {
+      let database = try SQLiteDatabase()
+      try database.run(renderer.renderCreateTable(Employee.schema))
+      try database.run(
+        renderer.render(
+          Employee.schema.insert(
+            columns: [Employee.id, Employee.name, Employee.managerId],
+            rows: [
+              [.integer(1), .text("Ada"), .null], [.integer(2), .text("Bob"), .integer(1)],
+              [.integer(3), .text("Cy"), .integer(1)],
+            ])))
+
+      let manager = Employee.as("m")
+      let query = Employee.schema
+        .select([Employee.name, manager.name])
+        .join(manager, on: Employee.managerId == manager.id)
+
+      #expect(
+        renderer.render(query)
+          == "SELECT \"employees\".\"name\", \"m\".\"name\" FROM \"employees\" INNER JOIN \"employees\" AS \"m\" ON (\"employees\".\"manager_id\" = \"m\".\"id\")"
+      )
+      #expect(try database.run(renderer.render(query)) == [["Bob", "Ada"], ["Cy", "Ada"]])
+
+      let everyone = Employee.schema
+        .select([Employee.name, manager.name])
+        .leftJoin(manager, on: Employee.managerId == manager.id)
+      #expect(
+        try database.run(renderer.render(everyone)) == [
+          ["Ada", nil], ["Bob", "Ada"], ["Cy", "Ada"],
+        ])
+    }
+
+    @Test("A column from a table missing from the query fails instead of returning its name")
+    func testForgottenJoinFails() throws {
+      let database = try makeDatabaseWithUsers()
+      try database.run(renderer.renderCreateTable(Post.schema))
+
+      // Unqualified, SQLite would read "title" as the text 'title' for every user.
+      #expect(try database.run("SELECT \"title\" FROM \"users\"") == [["title"], ["title"]])
+      #expect {
+        try database.run(renderer.render(User.schema.select([Post.title])))
+      } throws: { error in
+        String(describing: error).contains("no such column: posts.title")
+      }
     }
 
     @Test("Hostile text and identifiers are stored as plain data")

@@ -56,6 +56,9 @@ func parseOptions(from node: AttributeSyntax) throws -> SchemaOptions {
   return options
 }
 
+/// Names `@Schema` generates: `schema` and `as(_:)` on the struct, and `sqlAlias` on `Aliased`.
+let reservedPropertyNames: Set<String> = ["schema", "as", "sqlAlias"]
+
 func storedColumns(in structDecl: StructDeclSyntax) throws -> [StoredColumn] {
   var columns: [StoredColumn] = []
   var seenColumnNames = Set<String>()
@@ -86,9 +89,9 @@ func storedColumns(in structDecl: StructDeclSyntax) throws -> [StoredColumn] {
       let propertyName = identifier.identifier.text
       let unescapedName = propertyName.replacingOccurrences(of: "`", with: "")
 
-      guard unescapedName != "schema" else {
+      guard !reservedPropertyNames.contains(unescapedName) else {
         throw macroError(
-          "a @Column property cannot be named 'schema': @Schema generates a static member with that name",
+          "a @Column property cannot be named '\(unescapedName)': @Schema generates a member with that name",
           at: sourceNode
         )
       }

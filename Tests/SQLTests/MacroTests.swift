@@ -78,7 +78,7 @@ struct MacroTests {
 
     #expect(
       rendered
-        == "SELECT \"id\", \"email\", \"name\" FROM \"users\" WHERE ((\"email\" LIKE '%@example.com') AND (\"age\" IS NULL))"
+        == "SELECT \"users\".\"id\", \"users\".\"email\", \"users\".\"name\" FROM \"users\" WHERE ((\"users\".\"email\" LIKE '%@example.com') AND (\"users\".\"age\" IS NULL))"
     )
   }
 }

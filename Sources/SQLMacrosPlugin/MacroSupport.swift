@@ -87,10 +87,14 @@ func validateColumnType(_ typeName: String, at node: Syntax) throws {
   }
 }
 
+/// The access level for generated members. A `private` struct gets `fileprivate` members: as
+/// `private` they would be visible only inside the struct, not to the rest of the file.
 func accessModifierPrefix(from modifiers: DeclModifierListSyntax) -> String {
   for modifier in modifiers {
     switch modifier.name.text {
-    case "public", "internal", "package", "private", "fileprivate", "open":
+    case "private":
+      return "fileprivate "
+    case "public", "internal", "package", "fileprivate", "open":
       return "\(modifier.name.text) "
     default:
       continue

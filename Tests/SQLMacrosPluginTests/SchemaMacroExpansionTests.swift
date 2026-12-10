@@ -24,15 +24,39 @@ struct SchemaMacroExpansionTests {
             public let age: Int?
             let ignored: String
 
-            public static let id = Column<Int>(name: "id")
+            public static let id = Column<Int>(name: "id", table: "users")
 
-            public static let name = Column<String?>(name: "display_name").unique()
+            public static let name = Column<String?>(name: "display_name", table: "users").unique()
 
-            public static let active = Column<Bool>(name: "active").default(true)
+            public static let active = Column<Bool>(name: "active", table: "users").default(true)
 
-            public static let age = Column<Int?>(name: "age")
+            public static let age = Column<Int?>(name: "age", table: "users")
 
             public static let schema = TableSchema(name: "users", columns: [id, name, active, age], primaryKey: ["id"], ifNotExists: true)
+
+            public struct Aliased: SQLTableAlias {
+                public typealias Table = User
+                public let sqlAlias: String
+                public var id: Column<Int> {
+                    Column<Int>(name: "id", table: sqlAlias)
+                }
+                public var name: Column<String?> {
+                    Column<String?>(name: "display_name", table: sqlAlias)
+                }
+                public var active: Column<Bool> {
+                    Column<Bool>(name: "active", table: sqlAlias)
+                }
+                public var age: Column<Int?> {
+                    Column<Int?>(name: "age", table: sqlAlias)
+                }
+            }
+
+            public static func `as`(_ alias: String) -> Aliased {
+                Aliased(sqlAlias: alias)
+            }
+        }
+
+        extension User: SQLTable {
         }
         """
     )
@@ -51,9 +75,24 @@ struct SchemaMacroExpansionTests {
         struct Book {
             let id: Int
 
-            static let id = Column<Int>(name: "id")
+            static let id = Column<Int>(name: "id", table: "book")
 
             static let schema = TableSchema(name: "book", columns: [id], primaryKey: [], ifNotExists: false)
+
+            struct Aliased: SQLTableAlias {
+                typealias Table = Book
+                let sqlAlias: String
+                var id: Column<Int> {
+                    Column<Int>(name: "id", table: sqlAlias)
+                }
+            }
+
+            static func `as`(_ alias: String) -> Aliased {
+                Aliased(sqlAlias: alias)
+            }
+        }
+
+        extension Book: SQLTable {
         }
         """
     )
@@ -75,9 +114,24 @@ struct SchemaMacroExpansionTests {
         struct A {
             var v: \(type)
 
-            static let v = Column<Int?>(name: "v")
+            static let v = Column<Int?>(name: "v", table: "a")
 
             static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
+
+            struct Aliased: SQLTableAlias {
+                typealias Table = A
+                let sqlAlias: String
+                var v: Column<Int?> {
+                    Column<Int?>(name: "v", table: sqlAlias)
+                }
+            }
+
+            static func `as`(_ alias: String) -> Aliased {
+                Aliased(sqlAlias: alias)
+            }
+        }
+
+        extension A: SQLTable {
         }
         """
     )
@@ -96,9 +150,24 @@ struct SchemaMacroExpansionTests {
         struct A {
             let v: String?
 
-            static let v = Column<String?>(name: "v")
+            static let v = Column<String?>(name: "v", table: "a")
 
             static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
+
+            struct Aliased: SQLTableAlias {
+                typealias Table = A
+                let sqlAlias: String
+                var v: Column<String?> {
+                    Column<String?>(name: "v", table: sqlAlias)
+                }
+            }
+
+            static func `as`(_ alias: String) -> Aliased {
+                Aliased(sqlAlias: alias)
+            }
+        }
+
+        extension A: SQLTable {
         }
         """
     )
@@ -117,9 +186,24 @@ struct SchemaMacroExpansionTests {
         struct A {
             let `order`: Int
 
-            static let `order` = Column<Int>(name: "order")
+            static let `order` = Column<Int>(name: "order", table: "a")
 
             static let schema = TableSchema(name: "a", columns: [`order`], primaryKey: [], ifNotExists: false)
+
+            struct Aliased: SQLTableAlias {
+                typealias Table = A
+                let sqlAlias: String
+                var `order`: Column<Int> {
+                    Column<Int>(name: "order", table: sqlAlias)
+                }
+            }
+
+            static func `as`(_ alias: String) -> Aliased {
+                Aliased(sqlAlias: alias)
+            }
+        }
+
+        extension A: SQLTable {
         }
         """
     )
@@ -140,11 +224,29 @@ struct SchemaMacroExpansionTests {
             let userId: Int
             let role: String
 
-            static let userId = Column<Int>(name: "user_id")
+            static let userId = Column<Int>(name: "user_id", table: "membership")
 
-            static let role = Column<String>(name: "role")
+            static let role = Column<String>(name: "role", table: "membership")
 
             static let schema = TableSchema(name: "membership", columns: [userId, role], primaryKey: ["user_id", "role"], ifNotExists: false)
+
+            struct Aliased: SQLTableAlias {
+                typealias Table = Membership
+                let sqlAlias: String
+                var userId: Column<Int> {
+                    Column<Int>(name: "user_id", table: sqlAlias)
+                }
+                var role: Column<String> {
+                    Column<String>(name: "role", table: sqlAlias)
+                }
+            }
+
+            static func `as`(_ alias: String) -> Aliased {
+                Aliased(sqlAlias: alias)
+            }
+        }
+
+        extension Membership: SQLTable {
         }
         """
     )
@@ -183,9 +285,24 @@ struct SchemaMacroExpansionTests {
             func method() {
             }
 
-            static let v = Column<Int>(name: "v")
+            static let v = Column<Int>(name: "v", table: "a")
 
             static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
+
+            struct Aliased: SQLTableAlias {
+                typealias Table = A
+                let sqlAlias: String
+                var v: Column<Int> {
+                    Column<Int>(name: "v", table: sqlAlias)
+                }
+            }
+
+            static func `as`(_ alias: String) -> Aliased {
+                Aliased(sqlAlias: alias)
+            }
+        }
+
+        extension A: SQLTable {
         }
         """
     )
@@ -204,9 +321,60 @@ struct SchemaMacroExpansionTests {
         struct A {
             let v: Int
 
-            static let v = Column<Int>(name: "v")
+            static let v = Column<Int>(name: "v", table: "a")
 
             static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
+
+            struct Aliased: SQLTableAlias {
+                typealias Table = A
+                let sqlAlias: String
+                var v: Column<Int> {
+                    Column<Int>(name: "v", table: sqlAlias)
+                }
+            }
+
+            static func `as`(_ alias: String) -> Aliased {
+                Aliased(sqlAlias: alias)
+            }
+        }
+
+        extension A: SQLTable {
+        }
+        """
+    )
+  }
+
+  @Test("A private struct gets fileprivate members, so its extension can see them")
+  func testPrivateStruct() {
+    expectExpansion(
+      """
+      @Schema
+      private struct A {
+          @Column let v: Int
+      }
+      """,
+      expanded: """
+        private struct A {
+            let v: Int
+
+            fileprivate static let v = Column<Int>(name: "v", table: "a")
+
+            fileprivate static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
+
+            fileprivate struct Aliased: SQLTableAlias {
+                fileprivate typealias Table = A
+                fileprivate let sqlAlias: String
+                fileprivate var v: Column<Int> {
+                    Column<Int>(name: "v", table: sqlAlias)
+                }
+            }
+
+            fileprivate static func `as`(_ alias: String) -> Aliased {
+                Aliased(sqlAlias: alias)
+            }
+        }
+
+        extension A: SQLTable {
         }
         """
     )
@@ -491,7 +659,45 @@ private let invalidCases: [InvalidMacroCase] = [
     member: "@Column let schema: Int",
     expandedMember: "let schema: Int",
     message:
-      "a @Column property cannot be named 'schema': @Schema generates a static member with that name",
+      "a @Column property cannot be named 'schema': @Schema generates a member with that name",
+    column: 5
+  ),
+
+  schemaError(
+    "column named as",
+    member: "@Column let `as`: Int",
+    expandedMember: "let `as`: Int",
+    message: "a @Column property cannot be named 'as': @Schema generates a member with that name",
+    column: 5
+  ),
+  schemaError(
+    "column named sqlAlias",
+    member: "@Column let sqlAlias: String",
+    expandedMember: "let sqlAlias: String",
+    message:
+      "a @Column property cannot be named 'sqlAlias': @Schema generates a member with that name",
+    column: 5
+  ),
+  InvalidMacroCase(
+    name: "private struct nested in another type",
+    source: """
+      enum Outer {
+          @Schema
+          private struct A {
+              @Column let v: Int
+          }
+      }
+      """,
+    expanded: """
+      enum Outer {
+          private struct A {
+              let v: Int
+          }
+      }
+      """,
+    message:
+      "@Schema can't be used on a private struct nested in another type: make it fileprivate",
+    line: 2,
     column: 5
   ),
 
@@ -567,9 +773,24 @@ private let invalidCases: [InvalidMacroCase] = [
               let w: Int
           }
 
-          static let v = Column<Int>(name: "v")
+          static let v = Column<Int>(name: "v", table: "a")
 
           static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
+
+          struct Aliased: SQLTableAlias {
+              typealias Table = A
+              let sqlAlias: String
+              var v: Column<Int> {
+                  Column<Int>(name: "v", table: sqlAlias)
+              }
+          }
+
+          static func `as`(_ alias: String) -> Aliased {
+              Aliased(sqlAlias: alias)
+          }
+      }
+
+      extension A: SQLTable {
       }
       """,
     message: "@Column can only be used inside a @Schema struct",
@@ -592,9 +813,24 @@ private let invalidCases: [InvalidMacroCase] = [
           func f() {
           }
 
-          static let v = Column<Int>(name: "v")
+          static let v = Column<Int>(name: "v", table: "a")
 
           static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
+
+          struct Aliased: SQLTableAlias {
+              typealias Table = A
+              let sqlAlias: String
+              var v: Column<Int> {
+                  Column<Int>(name: "v", table: sqlAlias)
+              }
+          }
+
+          static func `as`(_ alias: String) -> Aliased {
+              Aliased(sqlAlias: alias)
+          }
+      }
+
+      extension A: SQLTable {
       }
       """,
     message: "@Column can only be applied to a stored property",
@@ -615,9 +851,24 @@ private let invalidCases: [InvalidMacroCase] = [
           let v: Int
           static let s: Int = 1
 
-          static let v = Column<Int>(name: "v")
+          static let v = Column<Int>(name: "v", table: "a")
 
           static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
+
+          struct Aliased: SQLTableAlias {
+              typealias Table = A
+              let sqlAlias: String
+              var v: Column<Int> {
+                  Column<Int>(name: "v", table: sqlAlias)
+              }
+          }
+
+          static func `as`(_ alias: String) -> Aliased {
+              Aliased(sqlAlias: alias)
+          }
+      }
+
+      extension A: SQLTable {
       }
       """,
     message: "@Column cannot be applied to a static property",
@@ -642,9 +893,24 @@ private let invalidCases: [InvalidMacroCase] = [
               1
           }
 
-          static let v = Column<Int>(name: "v")
+          static let v = Column<Int>(name: "v", table: "a")
 
           static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
+
+          struct Aliased: SQLTableAlias {
+              typealias Table = A
+              let sqlAlias: String
+              var v: Column<Int> {
+                  Column<Int>(name: "v", table: sqlAlias)
+              }
+          }
+
+          static func `as`(_ alias: String) -> Aliased {
+              Aliased(sqlAlias: alias)
+          }
+      }
+
+      extension A: SQLTable {
       }
       """,
     message: "@Column cannot be applied to a computed property",
@@ -665,9 +931,24 @@ private let invalidCases: [InvalidMacroCase] = [
           let v: Int
           let (x, y): (Int, Int)
 
-          static let v = Column<Int>(name: "v")
+          static let v = Column<Int>(name: "v", table: "a")
 
           static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
+
+          struct Aliased: SQLTableAlias {
+              typealias Table = A
+              let sqlAlias: String
+              var v: Column<Int> {
+                  Column<Int>(name: "v", table: sqlAlias)
+              }
+          }
+
+          static func `as`(_ alias: String) -> Aliased {
+              Aliased(sqlAlias: alias)
+          }
+      }
+
+      extension A: SQLTable {
       }
       """,
     message: "@Column requires a single named property",

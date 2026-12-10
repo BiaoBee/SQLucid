@@ -18,7 +18,7 @@ public enum SQLValue: Sendable, Equatable {
 }
 
 struct ColumnReference: Sendable, Equatable {
-  let tableAlias: String?
+  let table: String?
   let name: String
 }
 

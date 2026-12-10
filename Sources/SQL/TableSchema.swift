@@ -9,7 +9,9 @@ import Foundation
 
 public protocol ColumnRepresentable: Selectable {
   var name: String { get }
-  var tableAlias: String? { get }
+  /// The table name or alias that qualifies the column in queries, such as `users` in
+  /// `"users"."id"`. A column without one renders unqualified.
+  var table: String? { get }
   var sqlType: SQLType { get }
   var isNullable: Bool { get }
   var isUnique: Bool { get }
@@ -18,8 +20,8 @@ public protocol ColumnRepresentable: Selectable {
 
 extension ColumnRepresentable {
   public var sqlExpression: AnySQLExpression {
-    if let tableAlias {
-      return AnySQLExpression(.qualifiedColumn(ColumnReference(tableAlias: tableAlias, name: name)))
+    if let table {
+      return AnySQLExpression(.qualifiedColumn(ColumnReference(table: table, name: name)))
     }
 
     return AnySQLExpression(.column(name))
@@ -30,7 +32,7 @@ public struct Column<T: SQLRepresentable & Sendable>: ColumnRepresentable, SQLOp
   public typealias Value = T
 
   public let name: String
-  public let tableAlias: String?
+  public let table: String?
   public let sqlType: SQLType = T.sqlType
   public let isUnique: Bool
   public let defaultValue: T?
@@ -47,12 +49,12 @@ public struct Column<T: SQLRepresentable & Sendable>: ColumnRepresentable, SQLOp
 
   public init(
     name: String,
-    tableAlias: String? = nil,
+    table: String? = nil,
     isUnique: Bool = false,
     defaultValue: T? = nil
   ) {
     self.name = name
-    self.tableAlias = tableAlias
+    self.table = table
     self.isUnique = isUnique
     self.defaultValue = defaultValue
   }
@@ -60,7 +62,7 @@ public struct Column<T: SQLRepresentable & Sendable>: ColumnRepresentable, SQLOp
   public func unique(_ isUnique: Bool = true) -> Column {
     Column(
       name: name,
-      tableAlias: tableAlias,
+      table: table,
       isUnique: isUnique,
       defaultValue: defaultValue
     )
@@ -69,20 +71,12 @@ public struct Column<T: SQLRepresentable & Sendable>: ColumnRepresentable, SQLOp
   public func `default`(_ value: T) -> Column {
     Column(
       name: name,
-      tableAlias: tableAlias,
+      table: table,
       isUnique: isUnique,
       defaultValue: value
     )
   }
 
-  public func aliased(_ alias: String) -> Column {
-    Column(
-      name: name,
-      tableAlias: alias,
-      isUnique: isUnique,
-      defaultValue: defaultValue
-    )
-  }
 }
 
 public struct TableSchema: Sendable {
@@ -111,13 +105,6 @@ public struct TableSource: Sendable {
   public init(schema: TableSchema, alias: String? = nil) {
     self.schema = schema
     self.alias = alias
-  }
-
-  public func column<T: SQLRepresentable & Sendable>(
-    _ type: T.Type,
-    _ name: String
-  ) -> Column<T> {
-    Column(name: name, tableAlias: alias)
   }
 
   public func aliased(_ alias: String) -> TableSource {

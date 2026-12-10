@@ -100,3 +100,21 @@ extension TableSchema {
     Query(from: TableSource(schema: self)).selecting(items)
   }
 }
+
+extension Query {
+  public func join<T: SQLTable>(_ table: T.Type, on condition: some SQLOperand<Bool>) -> Query {
+    join(TableSource(schema: T.schema), on: condition)
+  }
+
+  public func join(_ alias: some SQLTableAlias, on condition: some SQLOperand<Bool>) -> Query {
+    join(alias.tableSource, on: condition)
+  }
+
+  public func leftJoin<T: SQLTable>(_ table: T.Type, on condition: some SQLOperand<Bool>) -> Query {
+    leftJoin(TableSource(schema: T.schema), on: condition)
+  }
+
+  public func leftJoin(_ alias: some SQLTableAlias, on condition: some SQLOperand<Bool>) -> Query {
+    leftJoin(alias.tableSource, on: condition)
+  }
+}

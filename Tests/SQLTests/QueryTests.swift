@@ -11,6 +11,13 @@ struct QueryTests {
     @Column(default: true) let active: Bool
   }
 
+  @Schema(name: "posts")
+  struct Post {
+    @Column(.primaryKey) let id: Int
+    @Column(name: "user_id") let userId: Int
+    @Column let title: String
+  }
+
   @Test("SELECT * renders correctly")
   func testSelectAll() async throws {
     let users = TableSchema(
@@ -59,42 +66,31 @@ struct QueryTests {
     )
   }
 
-  @Test("INNER JOIN with table aliases renders correctly")
+  @Test("INNER JOIN with typed table aliases renders correctly")
   func testInnerJoinWithAliases() async throws {
-    let users = TableSchema(
-      name: "users",
-      columns: [
-        Column<Int>(name: "id"),
-        Column<String>(name: "name"),
-      ],
-      primaryKey: ["id"]
-    ).aliased("u")
-
-    let posts = TableSchema(
-      name: "posts",
-      columns: [
-        Column<Int>(name: "id"),
-        Column<Int>(name: "user_id"),
-        Column<String>(name: "title"),
-      ],
-      primaryKey: ["id"]
-    ).aliased("p")
+    let user = User.as("u")
+    let post = Post.as("p")
 
     let query =
-      users
-      .select([
-        users.column(Int.self, "id"),
-        users.column(String.self, "name"),
-        posts.column(String.self, "title"),
-      ])
-      .join(posts, on: users.column(Int.self, "id") == posts.column(Int.self, "user_id"))
-      .where(posts.column(String.self, "title").like("%Swift%"))
-
-    let rendered = SQLRenderer().render(query)
+      user
+      .select([user.id, user.name, post.title])
+      .join(post, on: user.id == post.userId)
+      .where(post.title.like("%Swift%"))
 
     #expect(
-      rendered
+      SQLRenderer().render(query)
         == "SELECT \"u\".\"id\", \"u\".\"name\", \"p\".\"title\" FROM \"users\" AS \"u\" INNER JOIN \"posts\" AS \"p\" ON (\"u\".\"id\" = \"p\".\"user_id\") WHERE (\"p\".\"title\" LIKE '%Swift%')"
+    )
+  }
+
+  @Test("A join without aliases qualifies columns with their table names")
+  func testJoinWithoutAliases() async throws {
+    let query = User.schema.select([User.name, Post.title]).join(
+      Post.self, on: User.id == Post.userId)
+
+    #expect(
+      SQLRenderer().render(query)
+        == "SELECT \"users\".\"name\", \"posts\".\"title\" FROM \"users\" INNER JOIN \"posts\" ON (\"users\".\"id\" = \"posts\".\"user_id\")"
     )
   }
 
@@ -102,7 +98,9 @@ struct QueryTests {
   func testSelectingColumnLiteral() async throws {
     let query = Query(from: TableSource(schema: User.schema)).selecting([User.id, User.name])
 
-    #expect(SQLRenderer().render(query) == "SELECT \"id\", \"name\" FROM \"users\"")
+    #expect(
+      SQLRenderer().render(query) == #"SELECT "users"."id", "users"."name" FROM "users""#
+    )
   }
 
   @Test("The builder API can select expressions alongside columns")
@@ -112,9 +110,9 @@ struct QueryTests {
 
     #expect(
       SQLRenderer().render(fromSchema)
-        == "SELECT \"id\", UPPER(\"name\"), COUNT(*) FROM \"users\""
+        == "SELECT \"users\".\"id\", UPPER(\"users\".\"name\"), COUNT(*) FROM \"users\""
     )
-    #expect(SQLRenderer().render(fromSource) == "SELECT LOWER(\"name\") FROM \"users\"")
+    #expect(SQLRenderer().render(fromSource) == "SELECT LOWER(\"users\".\"name\") FROM \"users\"")
   }
 
   @Test("Select DSL renders SQL-shaped columns, FROM, and WHERE clauses")
@@ -135,7 +133,7 @@ struct QueryTests {
 
     #expect(
       rendered
-        == "SELECT \"id\", \"name\" FROM \"users\" WHERE ((\"active\" = TRUE) AND (\"name\" LIKE '%Swift%'))"
+        == "SELECT \"users\".\"id\", \"users\".\"name\" FROM \"users\" WHERE ((\"users\".\"active\" = TRUE) AND (\"users\".\"name\" LIKE '%Swift%'))"
     )
   }
 
@@ -156,7 +154,7 @@ struct QueryTests {
 
     #expect(
       rendered
-        == "SELECT \"id\", UPPER(\"name\") FROM \"users\" WHERE (\"active\" = TRUE)"
+        == "SELECT \"users\".\"id\", UPPER(\"users\".\"name\") FROM \"users\" WHERE (\"users\".\"active\" = TRUE)"
     )
   }
 }

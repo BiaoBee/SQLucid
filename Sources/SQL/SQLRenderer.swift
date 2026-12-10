@@ -234,8 +234,8 @@ public struct SQLRenderer {
   }
 
   private func renderColumnReference(_ reference: ColumnReference) -> String {
-    if let tableAlias = reference.tableAlias {
-      return "\(renderIdentifier(tableAlias)).\(renderIdentifier(reference.name))"
+    if let table = reference.table {
+      return "\(renderIdentifier(table)).\(renderIdentifier(reference.name))"
     }
 
     return renderIdentifier(reference.name)
