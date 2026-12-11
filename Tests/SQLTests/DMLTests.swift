@@ -2,85 +2,98 @@ import Testing
 
 @testable import SQL
 
+@Schema(name: "notes")
+private struct Note {
+  @Column(.primaryKey) let id: Int
+  @Column let body: String
+}
+
 @Suite("DML (SQLite)")
 struct DMLTests {
-  @Test("Single-row INSERT renders correctly")
-  func testSingleRowInsert() async throws {
-    let users = TableSchema(
-      name: "users",
-      columns: [
-        Column<Int>(name: "id"),
-        Column<String>(name: "name"),
-        Column<Int>(name: "age"),
-      ],
-      primaryKey: ["id"]
-    )
+  private let id = Column<Int>(name: "id")
+  private let name = Column<String>(name: "name")
+  private let age = Column<Int>(name: "age")
+  private let notes = Column<String?>(name: "notes")
+  private var users: TableSchema {
+    TableSchema(name: "users", columns: [id, name, age, notes], primaryKey: ["id"])
+  }
 
-    let statement = users.insert(
-      columns: ["id", "name", "age"],
-      rows: [[.integer(1), .text("Biao"), .integer(18)]]
-    )
+  @Test("Single-row INSERT renders its columns in the order they are set")
+  func testSingleRowInsert() async throws {
+    let statement = users.insert {
+      name.set("Biao")
+      id.set(1)
+      age.set(18)
+    }
 
     #expect(
       SQLRenderer().render(statement)
-        == "INSERT INTO \"users\" (\"id\", \"name\", \"age\") VALUES (1, 'Biao', 18)"
+        == "INSERT INTO \"users\" (\"name\", \"id\", \"age\") VALUES ('Biao', 1, 18)"
+    )
+    #expect(
+      SQLRenderer().render(users.insertDefaultValues()) == "INSERT INTO \"users\" DEFAULT VALUES")
+  }
+
+  @Test("A column left out by if, if let or switch is left out of the INSERT")
+  func testInsertWithControlFlow() async throws {
+    func insert(note: String?, adult: Bool) -> String {
+      SQLRenderer().render(
+        users.insert {
+          id.set(1)
+          if let note { notes.set(note) }
+          if adult { age.set(18) } else { age.set(0) }
+          switch note {
+          case "named": name.set("Ada")
+          default: name.set("Anonymous")
+          }
+        })
+    }
+
+    #expect(
+      insert(note: nil, adult: true)
+        == "INSERT INTO \"users\" (\"id\", \"age\", \"name\") VALUES (1, 18, 'Anonymous')")
+    #expect(
+      insert(note: "named", adult: false)
+        == "INSERT INTO \"users\" (\"id\", \"notes\", \"age\", \"name\") VALUES (1, 'named', 0, 'Ada')"
     )
   }
 
-  @Test("Inferred-column INSERT and DEFAULT VALUES render correctly")
-  func testInferredInsertAndDefaultValues() async throws {
-    let users = TableSchema(
-      name: "users",
-      columns: [
-        Column<Int>(name: "id"),
-        Column<String>(name: "name"),
-        Column<Int>(name: "age"),
-      ],
-      primaryKey: ["id"]
-    )
-
-    let inferred = users.insert([
-      .integer(1),
-      .text("Biao"),
-      .integer(18),
-    ])
-    let defaults = users.insertDefaultValues()
-
-    #expect(
-      SQLRenderer().render(inferred)
-        == "INSERT INTO \"users\" (\"id\", \"name\", \"age\") VALUES (1, 'Biao', 18)"
-    )
-    #expect(
-      SQLRenderer().render(defaults)
-        == "INSERT INTO \"users\" DEFAULT VALUES"
-    )
-  }
-
-  @Test("Multi-row INSERT with conflict mode renders correctly")
+  @Test("Multi-row INSERT renders one row per element, in the first row's column order")
   func testMultiRowInsertWithConflictMode() async throws {
-    let users = TableSchema(
-      name: "users",
-      columns: [
-        Column<Int>(name: "id"),
-        Column<String>(name: "name"),
-        Column<Int>(name: "age"),
-      ],
-      primaryKey: ["id"]
-    )
+    let people = [(1, "Biao", 18), (2, "Luo", 21)]
 
-    let statement = users.insert(
-      columns: ["id", "name", "age"],
-      rows: [
-        [.integer(1), .text("Biao"), .integer(18)],
-        [.integer(2), .text("Luo"), .integer(21)],
-      ],
-      mode: .orIgnore
-    )
+    let statement = users.insert(people, mode: .orIgnore) { person in
+      if person.0 == 1 {
+        id.set(person.0)
+        name.set(person.1)
+      } else {
+        name.set(person.1)
+        id.set(person.0)
+      }
+      age.set(person.2)
+    }
 
     #expect(
       SQLRenderer().render(statement)
         == "INSERT OR IGNORE INTO \"users\" (\"id\", \"name\", \"age\") VALUES (1, 'Biao', 18), (2, 'Luo', 21)"
     )
+  }
+
+  @Test("Macro columns render unqualified in INSERT and SET")
+  func testMacroColumnsInInsert() async throws {
+    let insert = Note.schema.insert {
+      Note.id.set(1)
+      Note.body.set("x")
+    }
+    .onConflictUpdate(columns: [Note.id]) { Note.body.set(Note.body.excluded) }
+
+    #expect(
+      SQLRenderer().render(insert)
+        == "INSERT INTO \"notes\" (\"id\", \"body\") VALUES (1, 'x') ON CONFLICT (\"id\") DO UPDATE SET \"body\" = excluded.\"body\""
+    )
+    #expect(
+      SQLRenderer().render(Note.schema.update { Note.body.set("y") })
+        == "UPDATE \"notes\" SET \"body\" = 'y'")
   }
 
   @Test("UPDATE with WHERE clause and expression assignment renders correctly")
@@ -100,14 +113,11 @@ struct DMLTests {
     let age = Column<Int>(name: "age")
     let active = Column<Bool>(name: "active")
 
-    let statement = users.update(
-      assignments: [
-        name.set(name.lower()),
-        age.set(21),
-        active.set(true),
-      ],
-      where: age > 18
-    )
+    let statement = users.update(where: age > 18) {
+      name.set(name.lower())
+      age.set(21)
+      active.set(true)
+    }
 
     #expect(
       SQLRenderer().render(statement)
@@ -126,12 +136,9 @@ struct DMLTests {
       primaryKey: ["id"]
     )
 
-    let statement = users.update(
-      assignments: [
-        Column<String>(name: "name").set("Biao")
-      ],
-      mode: .orIgnore
-    )
+    let statement = users.update(mode: .orIgnore) {
+      Column<String>(name: "name").set("Biao")
+    }
 
     #expect(
       SQLRenderer().render(statement)
@@ -171,21 +178,19 @@ struct DMLTests {
       primaryKey: ["id"]
     )
 
-    let doNothing =
-      users
-      .insert(columns: ["id", "name", "age"], rows: [[.integer(1), .text("Biao"), .integer(18)]])
-      .onConflictDoNothing(columns: ["id"])
+    let insert = users.insert {
+      Column<Int>(name: "id").set(1)
+      Column<String>(name: "name").set("Biao")
+      Column<Int>(name: "age").set(18)
+    }
+    let doNothing = insert.onConflictDoNothing(columns: [id])
 
     let doUpdate =
-      users
-      .insert(columns: ["id", "name", "age"], rows: [[.integer(1), .text("Biao"), .integer(18)]])
-      .onConflictUpdate(
-        columns: ["id"],
-        assignments: [
-          Column<String>(name: "name").set(Column<String>(name: "name").excluded),
-          Column<Int>(name: "age").set(Column<Int>(name: "age").excluded),
-        ]
-      )
+      insert
+      .onConflictUpdate(columns: [id]) {
+        Column<String>(name: "name").set(Column<String>(name: "name").excluded)
+        Column<Int>(name: "age").set(Column<Int>(name: "age").excluded)
+      }
 
     #expect(
       SQLRenderer().render(doNothing)
@@ -199,26 +204,34 @@ struct DMLTests {
 
   @Test("NULL renders in inserts, updates, and upserts")
   func testNullRendering() async throws {
-    let users = TableSchema(
-      name: "users",
-      columns: [Column<Int>(name: "id"), Column<String?>(name: "notes")],
-      primaryKey: ["id"]
-    )
-    let notes = Column<String?>(name: "notes")
     let renderer = SQLRenderer()
+    let missing: String? = nil
 
     #expect(
-      renderer.render(users.insert([.integer(1), .null]))
-        == "INSERT INTO \"users\" (\"id\", \"notes\") VALUES (1, NULL)"
+      renderer.render(
+        users.insert {
+          id.set(1)
+          notes.set(nil)
+        }) == "INSERT INTO \"users\" (\"id\", \"notes\") VALUES (1, NULL)"
     )
     #expect(
-      renderer.render(users.update(assignments: [notes.set(nil)]))
+      renderer.render(
+        users.insert {
+          id.set(1)
+          notes.set(missing)
+        }) == "INSERT INTO \"users\" (\"id\", \"notes\") VALUES (1, NULL)"
+    )
+    #expect(
+      renderer.render(users.update { notes.set(nil) })
         == "UPDATE \"users\" SET \"notes\" = NULL"
     )
     #expect(
       renderer.render(
-        users.insert([.integer(1), .text("x")])
-          .onConflictUpdate(columns: ["id"], assignments: [notes.set(nil)])
+        users.insert {
+          id.set(1)
+          notes.set("x")
+        }
+        .onConflictUpdate(columns: [id]) { notes.set(nil) }
       )
         == "INSERT INTO \"users\" (\"id\", \"notes\") VALUES (1, 'x') ON CONFLICT (\"id\") DO UPDATE SET \"notes\" = NULL"
     )
@@ -234,5 +247,61 @@ struct DMLTests {
     #expect(notes.set(present).value == .literal(.text("hello")))
     #expect(notes.set(missing).value == .literal(.null))
     #expect(notes.set(nil).value == .literal(.null))
+  }
+
+  @Test("Every write keeps its conflict mode, including through an upsert")
+  func testModes() async throws {
+    let renderer = SQLRenderer()
+
+    #expect(
+      renderer.render(users.insert(mode: .orReplace) { id.set(1) })
+        == "INSERT OR REPLACE INTO \"users\" (\"id\") VALUES (1)")
+    #expect(
+      renderer.render(users.insert(mode: .orIgnore) { id.set(1) }.onConflictDoNothing())
+        == "INSERT OR IGNORE INTO \"users\" (\"id\") VALUES (1) ON CONFLICT DO NOTHING")
+    #expect(
+      renderer.render(users.insertDefaultValues(mode: .orIgnore))
+        == "INSERT OR IGNORE INTO \"users\" DEFAULT VALUES")
+    #expect(
+      renderer.render(users.update(where: id == 1, mode: .orRollback) { age.set(2) })
+        == "UPDATE OR ROLLBACK \"users\" SET \"age\" = 2 WHERE (\"id\" = 1)")
+  }
+
+  @Test("Conflict targets are typed columns, rendered unqualified")
+  func testConflictTarget() async throws {
+    let insert = Note.schema.insert {
+      Note.id.set(1)
+      Note.body.set("x")
+    }
+
+    #expect(
+      SQLRenderer().render(insert.onConflictDoNothing(columns: [Note.id, Note.body]))
+        == "INSERT INTO \"notes\" (\"id\", \"body\") VALUES (1, 'x') ON CONFLICT (\"id\", \"body\") DO NOTHING"
+    )
+  }
+
+  @Test("A line inside if #available is kept")
+  func testAvailability() async throws {
+    let statement = users.insert {
+      id.set(1)
+      if #available(macOS 10.15, iOS 13, *) {
+        name.set("new")
+      }
+    }
+
+    #expect(
+      SQLRenderer().render(statement)
+        == "INSERT INTO \"users\" (\"id\", \"name\") VALUES (1, 'new')")
+  }
+
+  @Test("Infinity renders as a number SQLite reads as infinity")
+  func testInfinity() async throws {
+    let score = Column<Double>(name: "score")
+    let table = TableSchema(name: "t", columns: [score])
+
+    #expect(
+      SQLRenderer().render(
+        table.insert([Double.infinity, -.infinity]) { score.set($0) })
+        == "INSERT INTO \"t\" (\"score\") VALUES (9e999), (-9e999)")
   }
 }

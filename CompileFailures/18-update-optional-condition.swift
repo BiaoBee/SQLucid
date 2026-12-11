@@ -5,5 +5,5 @@ import SQL
 
 func failure() {
   let condition: SQLExpression<Bool>? = nil
-  _ = table.update(assignments: [age.set(1)], where: condition)
+  _ = table.update(where: condition) { age.set(1) }
 }

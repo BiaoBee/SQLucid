@@ -114,30 +114,30 @@
       try database.run(renderer.renderCreateTable(Sample.schema))
       try database.run(
         renderer.render(
-          Sample.schema.insert(
-            columns: [
-              Sample.id, Sample.n, Sample.m, Sample.x, Sample.label, Sample.alt, Sample.delta,
-            ],
-            rows: [
-              [
-                .integer(1), .integer(4), .integer(5), .double(4.5), .text("A"), .text("B"),
-                .integer(-3),
-              ],
-              [
-                .integer(2), .integer(5), .integer(5), .double(5), .text("B"), .text("B"),
-                .integer(0),
-              ],
-              [
-                .integer(3), .integer(6), .integer(5), .double(5.5), .text("C"), .text("B"),
-                .integer(3),
-              ],
-              [.integer(4), .null, .integer(5), .null, .null, .null, .null],
-              [.integer(5), .null, .integer(5), .null, .null, .text("B"), .null],
-            ]
-          )
+          Sample.schema.insert([
+            Sample(id: 1, n: 4, m: 5, x: 4.5, label: "A", alt: "B", delta: -3),
+            Sample(id: 2, n: 5, m: 5, x: 5, label: "B", alt: "B", delta: 0),
+            Sample(id: 3, n: 6, m: 5, x: 5.5, label: "C", alt: "B", delta: 3),
+            Sample(id: 4, n: nil, m: 5, x: nil, label: nil, alt: nil, delta: nil),
+            Sample(id: 5, n: nil, m: 5, x: nil, label: nil, alt: "B", delta: nil),
+          ]) { sample in
+            Sample.id.set(sample.id)
+            Sample.n.set(sample.n)
+            Sample.m.set(sample.m)
+            Sample.x.set(sample.x)
+            Sample.label.set(sample.label)
+            Sample.alt.set(sample.alt)
+            Sample.delta.set(sample.delta)
+          }
         )
       )
       return database
+    }
+
+    /// An insert of NULL into the NOT NULL `email`, which only the untyped initializer can write.
+    private func nullEmail(id: Int, mode: InsertMode = .insert) -> InsertStatement {
+      InsertStatement(
+        table: User.schema, columns: ["id", "email"], rows: [[.integer(id), .null]], mode: mode)
     }
 
     private func makeDatabaseWithUsers() throws -> SQLiteDatabase {
@@ -145,13 +145,11 @@
       try database.run(renderer.renderCreateTable(User.schema))
       try database.run(
         renderer.render(
-          User.schema.insert(
-            columns: [User.id, User.email, User.age],
-            rows: [
-              [.integer(1), .text("a@example.com"), .integer(30)],
-              [.integer(2), .text("b@example.com"), .integer(17)],
-            ]
-          )
+          User.schema.insert([(1, "a@example.com", 30), (2, "b@example.com", 17)]) { user in
+            User.id.set(user.0)
+            User.email.set(user.1)
+            User.age.set(user.2)
+          }
         )
       )
       return database
@@ -173,8 +171,10 @@
       #expect(throws: SQLiteError.self) {
         try database.run(
           renderer.render(
-            User.schema.insert(
-              columns: [User.id, User.email], rows: [[.integer(3), .text("a@example.com")]])
+            User.schema.insert {
+              User.id.set(3)
+              User.email.set("a@example.com")
+            }
           )
         )
       }
@@ -185,7 +185,11 @@
       let database = try SQLiteDatabase()
       try database.run(renderer.renderCreateTable(Membership.schema))
 
-      let insert = renderer.render(Membership.schema.insert([.integer(1), .text("admin")]))
+      let insert = renderer.render(
+        Membership.schema.insert {
+          Membership.userId.set(1)
+          Membership.role.set("admin")
+        })
       try database.run(insert)
 
       #expect(throws: SQLiteError.self) {
@@ -197,7 +201,12 @@
     func testReservedWordColumns() throws {
       let database = try SQLiteDatabase()
       try database.run(renderer.renderCreateTable(Reserved.schema))
-      try database.run(renderer.render(Reserved.schema.insert([.integer(1), .text("x")])))
+      try database.run(
+        renderer.render(
+          Reserved.schema.insert {
+            Reserved.order.set(1)
+            Reserved.default.set("x")
+          }))
 
       let query = Reserved.schema.select([Reserved.order, Reserved.default])
 
@@ -240,20 +249,23 @@
 
       try database.run(
         renderer.render(
-          User.schema.update(assignments: [User.name.set("Adult")], where: User.age >= 30)))
+          User.schema.update(where: User.age >= 30) { User.name.set("Adult") }))
       #expect(try database.run("SELECT name FROM users WHERE id = 1") == [["Adult"]])
       #expect(try database.run("SELECT name FROM users WHERE id = 2") == [["Anonymous"]])
 
-      let conflicting = User.schema.insert(
-        columns: [User.id, User.email], rows: [[.integer(1), .text("new@example.com")]])
+      let conflicting = User.schema.insert {
+        User.id.set(1)
+        User.email.set("new@example.com")
+      }
 
-      try database.run(renderer.render(conflicting.onConflictDoNothing(columns: ["id"])))
+      try database.run(renderer.render(conflicting.onConflictDoNothing(columns: [User.id])))
       #expect(try database.run("SELECT email FROM users WHERE id = 1") == [["a@example.com"]])
 
       try database.run(
         renderer.render(
-          conflicting.onConflictUpdate(
-            columns: ["id"], assignments: [User.email.set(User.email.excluded)])))
+          conflicting.onConflictUpdate(columns: [User.id]) {
+            User.email.set(User.email.excluded)
+          }))
       #expect(try database.run("SELECT email FROM users WHERE id = 1") == [["new@example.com"]])
 
       // Ages are 30 and 17, so both conditions sit on their boundary.
@@ -265,15 +277,17 @@
     func testInsertNull() throws {
       let database = try makeDatabaseWithUsers()
 
+      let users: [(Int, String, Int?, String?)] = [
+        (3, "c@example.com", nil, "note"), (4, "d@example.com", 40, nil),
+      ]
       try database.run(
         renderer.render(
-          User.schema.insert(
-            columns: [User.id, User.email, User.age, User.notes],
-            rows: [
-              [.integer(3), .text("c@example.com"), .null, .text("note")],
-              [.integer(4), .text("d@example.com"), .integer(40), .null],
-            ]
-          )
+          User.schema.insert(users) { user in
+            User.id.set(user.0)
+            User.email.set(user.1)
+            User.age.set(user.2)
+            User.notes.set(user.3)
+          }
         )
       )
 
@@ -292,8 +306,15 @@
         columns: [Column<Int>(name: "id"), Column<String?>(name: "label").default("fallback")]
       )
       try database.run(renderer.renderCreateTable(schema))
-      try database.run(renderer.render(schema.insert(columns: ["id"], rows: [[.integer(1)]])))
-      try database.run(renderer.render(schema.insert([.integer(2), .null])))
+      let id = Column<Int>(name: "id")
+      let label = Column<String?>(name: "label")
+      try database.run(renderer.render(schema.insert { id.set(1) }))
+      try database.run(
+        renderer.render(
+          schema.insert {
+            id.set(2)
+            label.set(nil)
+          }))
 
       let rows = try database.run("SELECT label FROM t ORDER BY id")
 
@@ -308,16 +329,16 @@
 
       try database.run(
         renderer.render(
-          User.schema.update(assignments: [User.notes.set(note)], where: User.id == 1)))
+          User.schema.update(where: User.id == 1) { User.notes.set(note) }))
       #expect(try database.run("SELECT notes FROM users WHERE id = 1") == [["hello"]])
 
       try database.run(
         renderer.render(
-          User.schema.update(assignments: [User.notes.set(missing)], where: User.id == 1)))
+          User.schema.update(where: User.id == 1) { User.notes.set(missing) }))
       #expect(try database.run("SELECT notes FROM users WHERE id = 1") == [[nil]])
 
       try database.run(
-        renderer.render(User.schema.update(assignments: [User.age.set(nil)], where: User.id == 2)))
+        renderer.render(User.schema.update(where: User.id == 2) { User.age.set(nil) }))
       #expect(try database.run("SELECT age FROM users WHERE id = 2") == [[nil]])
     }
 
@@ -326,32 +347,33 @@
       let database = try makeDatabaseWithUsers()
       try database.run(
         renderer.render(
-          User.schema.update(assignments: [User.notes.set("old")], where: User.id == 1)))
+          User.schema.update(where: User.id == 1) { User.notes.set("old") }))
 
       try database.run(
         renderer.render(
           User.schema
-            .insert(columns: [User.id, User.email], rows: [[.integer(1), .text("z@example.com")]])
-            .onConflictUpdate(columns: ["id"], assignments: [User.notes.set(nil)])
+            .insert {
+              User.id.set(1)
+              User.email.set("z@example.com")
+            }
+            .onConflictUpdate(columns: [User.id]) { User.notes.set(nil) }
         )
       )
 
       #expect(try database.run("SELECT notes FROM users WHERE id = 1") == [[nil]])
     }
 
-    @Test("NULL in an integer primary key generates the id")
-    func testNullPrimaryKeyGeneratesId() throws {
+    @Test("Leaving out an integer primary key generates the id")
+    func testOmittedPrimaryKeyGeneratesId() throws {
       let database = try SQLiteDatabase()
       try database.run(renderer.renderCreateTable(Post.schema))
 
       try database.run(
         renderer.render(
-          Post.schema.insert(
-            columns: [Post.id, Post.userId, Post.title],
-            rows: [[.null, .integer(1), .text("a")], [.null, .integer(1), .text("b")]]
-          )
-        )
-      )
+          Post.schema.insert(["a", "b"]) { title in
+            Post.userId.set(1)
+            Post.title.set(title)
+          }))
 
       #expect(
         try database.run("SELECT id, title FROM posts ORDER BY id") == [["1", "a"], ["2", "b"]])
@@ -364,13 +386,14 @@
       #expect(throws: SQLiteError.self) {
         try database.run(
           renderer.render(
-            User.schema.insert(columns: [User.id, User.email], rows: [[.integer(9), .null]]))
+            nullEmail(id: 9))
         )
       }
     }
 
-    // `set(nil)` on a NOT NULL column no longer compiles, but `[SQLValue]` inserts can still send
-    // a NULL until milestone 6 makes them typed. These pin how SQLite then behaves.
+    // A typed insert can't send NULL to a NOT NULL column, and neither can `set(nil)`. A condition
+    // on an optional column still can, when stored with `set`: see the design's nullability
+    // section. These pin how SQLite then behaves, through the internal untyped initializer.
 
     @Test("A rejected NULL leaves an open transaction usable")
     func testRejectedNullInTransaction() throws {
@@ -379,11 +402,11 @@
       try database.run("BEGIN")
       try database.run(
         renderer.render(
-          User.schema.update(assignments: [User.notes.set("kept")], where: User.id == 1)))
+          User.schema.update(where: User.id == 1) { User.notes.set("kept") }))
       #expect(throws: SQLiteError.self) {
         try database.run(
           renderer.render(
-            User.schema.insert(columns: [User.id, User.email], rows: [[.integer(9), .null]])))
+            nullEmail(id: 9)))
       }
       try database.run("COMMIT")
 
@@ -400,8 +423,7 @@
 
       try database.run(
         renderer.render(
-          User.schema.insert(
-            columns: [User.id, User.email], rows: [[.integer(9), .null]], mode: .orIgnore)))
+          nullEmail(id: 9, mode: .orIgnore)))
 
       #expect(try database.run("SELECT * FROM users ORDER BY id") == before)
     }
@@ -412,16 +434,15 @@
 
       try database.run(
         renderer.render(
-          User.schema.insert(
-            columns: [User.id, User.email, User.name],
+          InsertStatement(
+            table: User.schema, columns: ["id", "email", "name"],
             rows: [[.integer(9), .text("c@example.com"), .null]], mode: .orReplace)))
       #expect(try database.run("SELECT name FROM users WHERE id = 9") == [["Anonymous"]])
 
       #expect(throws: SQLiteError.self) {
         try database.run(
           renderer.render(
-            User.schema.insert(
-              columns: [User.id, User.email], rows: [[.integer(10), .null]], mode: .orReplace)))
+            nullEmail(id: 10, mode: .orReplace)))
       }
     }
 
@@ -487,15 +508,17 @@
       // Row 3's age equals its id, and sits on the lower bound of [id, LENGTH(email)].
       try database.run(
         renderer.render(
-          User.schema.insert(
-            columns: [User.id, User.email, User.age],
-            rows: [[.integer(3), .text("c@example.com"), .integer(3)]])))
+          User.schema.insert {
+            User.id.set(3)
+            User.email.set("c@example.com")
+            User.age.set(3)
+          }))
       try database.run(
         renderer.render(
-          User.schema.update(assignments: [User.notes.set("a%")], where: User.id == 1)))
+          User.schema.update(where: User.id == 1) { User.notes.set("a%") }))
       try database.run(
         renderer.render(
-          User.schema.update(assignments: [User.notes.set("z%")], where: User.id == 2)))
+          User.schema.update(where: User.id == 2) { User.notes.set("z%") }))
 
       func ids(_ predicate: SQLExpression<Bool>) throws -> [[String?]] {
         try database.run(renderer.render(User.schema.select([User.id]).where(predicate)))
@@ -518,7 +541,7 @@
       let body = Column<Data>(name: "body")
       let files = TableSchema(name: "files", columns: [body])
       try database.run(renderer.renderCreateTable(files))
-      try database.run(renderer.render(files.insert([.blob(Data([0, 1, 2]))])))
+      try database.run(renderer.render(files.insert { body.set(Data([0, 1, 2])) }))
 
       #expect(try database.run(renderer.render(files.select([body.length()]))) == [["3"]])
     }
@@ -629,16 +652,18 @@
         "c != d": c != d, "c.is(d)": c.is(d), "c.isNot(d)": c.isNot(d),
       ]
       let table = TableSchema(name: "t", columns: [id, c, d])
+      let rows: [(Int, String?, String?)] = [
+        (1, "x", "x"), (2, "y", "x"), (3, nil, "x"), (4, nil, nil),
+      ]
       let database = try SQLiteDatabase()
       try database.run(renderer.renderCreateTable(table))
       try database.run(
         renderer.render(
-          table.insert(
-            columns: [id, c, d],
-            rows: [
-              [.integer(1), .text("x"), .text("x")], [.integer(2), .text("y"), .text("x")],
-              [.integer(3), .null, .text("x")], [.integer(4), .null, .null],
-            ])))
+          table.insert(rows) { row in
+            id.set(row.0)
+            c.set(row.1)
+            d.set(row.2)
+          }))
 
       let condition = try #require(conditions[swift])
       #expect(renderer.render(condition) == sql)
@@ -671,9 +696,11 @@
       try database.run(renderer.renderCreateTable(Tag.schema))
       try database.run(
         renderer.render(
-          Tag.schema.insert(
-            columns: [Tag.ownerId, Tag.label],
-            rows: [[.integer(2), .text("b")], [.null, .text("none")]])))
+          Tag.schema.insert([Tag(ownerId: 2, label: "b"), Tag(ownerId: nil, label: "none")]) {
+            tag in
+            Tag.ownerId.set(tag.ownerId)
+            Tag.label.set(tag.label)
+          }))
 
       for condition in [User.id == Tag.ownerId, Tag.ownerId == User.id] {
         let query = User.schema.select([User.id, Tag.label]).join(Tag.self, on: condition)
@@ -758,7 +785,12 @@
       let database = try makeDatabaseWithUsers()
       try database.run(renderer.renderCreateTable(Post.schema))
       try database.run(
-        renderer.render(Post.schema.insert([.integer(9), .integer(2), .text("Hi")])))
+        renderer.render(
+          Post.schema.insert {
+            Post.id.set(9)
+            Post.userId.set(2)
+            Post.title.set("Hi")
+          }))
 
       let user = User.as("u")
       let post = Post.as("p")
@@ -776,7 +808,12 @@
       let database = try makeDatabaseWithUsers()
       try database.run(renderer.renderCreateTable(Post.schema))
       try database.run(
-        renderer.render(Post.schema.insert([.integer(9), .integer(2), .text("Hi")])))
+        renderer.render(
+          Post.schema.insert {
+            Post.id.set(9)
+            Post.userId.set(2)
+            Post.title.set("Hi")
+          }))
 
       let user = User.as("u")
       let post = Post.as("p")
@@ -798,12 +835,15 @@
       try database.run(renderer.renderCreateTable(Employee.schema))
       try database.run(
         renderer.render(
-          Employee.schema.insert(
-            columns: [Employee.id, Employee.name, Employee.managerId],
-            rows: [
-              [.integer(1), .text("Ada"), .null], [.integer(2), .text("Bob"), .integer(1)],
-              [.integer(3), .text("Cy"), .integer(1)],
-            ])))
+          Employee.schema.insert([
+            Employee(id: 1, name: "Ada", managerId: nil),
+            Employee(id: 2, name: "Bob", managerId: 1),
+            Employee(id: 3, name: "Cy", managerId: 1),
+          ]) { employee in
+            Employee.id.set(employee.id)
+            Employee.name.set(employee.name)
+            Employee.managerId.set(employee.managerId)
+          }))
 
       let manager = Employee.as("m")
       let query = Query {
@@ -855,11 +895,11 @@
       try database.run(renderer.renderCreateTable(Post.schema))
       try database.run(
         renderer.render(
-          Post.schema.insert(
-            columns: [Post.id, Post.userId, Post.title],
-            rows: [
-              [.integer(1), .integer(1), .text("Swift")], [.integer(2), .integer(2), .text("SQL")],
-            ])))
+          Post.schema.insert([(1, "Swift"), (2, "SQL")]) { post in
+            Post.id.set(post.0)
+            Post.userId.set(post.0)
+            Post.title.set(post.1)
+          }))
       try database.run("UPDATE users SET notes = 'n' WHERE id = 1")
 
       func rows(search: String?, ids: [Int] = []) throws -> [[String?]] {
@@ -915,12 +955,40 @@
       let schema = TableSchema(name: "we\"ird", columns: [Column<String>(name: "c\"ol")])
 
       try database.run(renderer.renderCreateTable(schema))
-      try database.run(renderer.render(schema.insert([.text(hostile)])))
-
       let column = Column<String>(name: "c\"ol")
+      try database.run(renderer.render(schema.insert { column.set(hostile) }))
+
       let query = schema.select([column]).where(column == hostile)
 
       #expect(try database.run(renderer.render(query)) == [[hostile]])
+    }
+
+    @Test("Infinity round-trips, and compares above every finite value")
+    func testInfinity() throws {
+      let database = try SQLiteDatabase()
+      let d = Column<Double>(name: "d")
+      let schema = TableSchema(name: "n", columns: [d])
+      try database.run(renderer.renderCreateTable(schema))
+      try database.run(
+        renderer.render(schema.insert([Double.infinity, -.infinity, 1]) { d.set($0) }))
+
+      #expect(try database.run("SELECT d FROM n ORDER BY d") == [["-Inf"], ["1.0"], ["Inf"]])
+      #expect(
+        try database.run(renderer.render(schema.select([d]).where(d >= Double.infinity)))
+          == [["Inf"]])
+    }
+
+    @Test("A column's table matches the table's name case-insensitively, as in SQLite")
+    func testTableNameCase() throws {
+      let database = try SQLiteDatabase()
+      let id = Column<Int>(name: "id", table: "Things")
+      let schema = TableSchema(name: "things", columns: [Column<Int>(name: "id")])
+      try database.run(renderer.renderCreateTable(schema))
+
+      try database.run(renderer.render(schema.insert { id.set(1) }))
+      try database.run(renderer.render(schema.update(where: id == 1) { id.set(id.abs()) }))
+
+      #expect(try database.run("SELECT id FROM things") == [["1"]])
     }
 
     @Test("Numeric extremes round-trip")
@@ -930,7 +998,12 @@
         name: "n", columns: [Column<Int>(name: "i"), Column<Double>(name: "d")])
 
       try database.run(renderer.renderCreateTable(schema))
-      try database.run(renderer.render(schema.insert([.integer(Int.min), .double(1e300)])))
+      try database.run(
+        renderer.render(
+          schema.insert {
+            Column<Int>(name: "i").set(Int.min)
+            Column<Double>(name: "d").set(1e300)
+          }))
 
       let rows = try database.run("SELECT i, d FROM n")
       #expect(rows == [[String(Int.min), "1.0e+300"]])

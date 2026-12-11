@@ -46,4 +46,45 @@ struct PublicAPITests {
   func testRenderingAnExpression() {
     #expect(SQLRenderer().render(PublicAPIAccount.name.lower()) == "LOWER(\"accounts\".\"name\")")
   }
+
+  @Test("Writes are set lines, for one row, many rows, updates, upserts and deletes")
+  func testPublicWrites() {
+    let nickname: String? = nil
+    let single = PublicAPIAccount.schema.insert {
+      PublicAPIAccount.id.set(1)
+      if let nickname {
+        PublicAPIAccount.name.set(nickname)
+      } else {
+        PublicAPIAccount.name.set("Ada")
+      }
+    }
+    let many = PublicAPIAccount.schema.insert([(2, "Bob"), (3, "Cy")]) { account in
+      PublicAPIAccount.id.set(account.0)
+      PublicAPIAccount.name.set(account.1)
+      PublicAPIAccount.active.set(true)
+    }
+    .onConflictUpdate(columns: [PublicAPIAccount.id]) {
+      PublicAPIAccount.name.set(PublicAPIAccount.name.excluded)
+    }
+    let update = PublicAPIAccount.schema.update(where: PublicAPIAccount.id == 1) {
+      PublicAPIAccount.name.set(PublicAPIAccount.name.upper())
+      PublicAPIAccount.active.set(PublicAPIAccount.id > 1)
+    }
+    let renderer = SQLRenderer()
+
+    #expect(
+      renderer.render(single) == "INSERT INTO \"accounts\" (\"id\", \"name\") VALUES (1, 'Ada')")
+    #expect(
+      renderer.render(many)
+        == "INSERT INTO \"accounts\" (\"id\", \"name\", \"active\") VALUES (2, 'Bob', TRUE), (3, 'Cy', TRUE) ON CONFLICT (\"id\") DO UPDATE SET \"name\" = excluded.\"name\""
+    )
+    #expect(
+      renderer.render(update)
+        == "UPDATE \"accounts\" SET \"name\" = UPPER(\"accounts\".\"name\"), \"active\" = (\"accounts\".\"id\" > 1) WHERE (\"accounts\".\"id\" = 1)"
+    )
+    #expect(
+      renderer.render(
+        .delete(PublicAPIAccount.schema.delete(where: PublicAPIAccount.active == false)))
+        == "DELETE FROM \"accounts\" WHERE (\"accounts\".\"active\" = FALSE)")
+  }
 }

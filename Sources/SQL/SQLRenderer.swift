@@ -293,6 +293,12 @@ public struct SQLRenderer {
     case .integer(let value):
       return String(value)
     case .double(let value):
+      // SQLite has no literal for infinity, but reads a number too large for a double as one. It
+      // stores NaN as NULL, which would lose the value without an error.
+      precondition(!value.isNaN, "SQLite can't store NaN: it would become NULL")
+      if value.isInfinite {
+        return value < 0 ? "-9e999" : "9e999"
+      }
       return String(value)
     case .text(let value):
       return "'\(value.replacingOccurrences(of: "'", with: "''"))'"

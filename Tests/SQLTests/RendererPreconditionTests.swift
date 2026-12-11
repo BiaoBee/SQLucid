@@ -43,7 +43,8 @@ struct RendererPreconditionTests {
   func testInsertWithoutRows() async {
     await #expect(processExitsWith: .failure) {
       let schema = TableSchema(name: "t", columns: [Column<Int>(name: "a")])
-      _ = SQLRenderer().render(schema.insert(columns: ["a"], rows: []))
+      _ = SQLRenderer().render(
+        InsertStatement(table: schema, columns: ["a"], rows: []))
     }
   }
 
@@ -51,7 +52,7 @@ struct RendererPreconditionTests {
   func testInsertWithoutColumns() async {
     await #expect(processExitsWith: .failure) {
       let schema = TableSchema(name: "t", columns: [Column<Int>(name: "a")])
-      _ = SQLRenderer().render(schema.insert(columns: [String](), rows: [[]]))
+      _ = SQLRenderer().render(InsertStatement(table: schema, columns: [], rows: [[]]))
     }
   }
 
@@ -59,25 +60,27 @@ struct RendererPreconditionTests {
   func testInsertRowWidthMismatch() async {
     await #expect(processExitsWith: .failure) {
       let schema = TableSchema(name: "t", columns: [Column<Int>(name: "a")])
-      _ = SQLRenderer().render(schema.insert(columns: ["a", "b"], rows: [[.integer(1)]]))
+      _ = SQLRenderer().render(
+        InsertStatement(table: schema, columns: ["a", "b"], rows: [[.integer(1)]]))
     }
   }
 
   @Test("DEFAULT VALUES with ON CONFLICT stops")
   func testDefaultValuesWithUpsert() async {
-    await #expect(processExitsWith: .failure) {
+    let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
       let schema = TableSchema(name: "t", columns: [Column<Int>(name: "a")])
       _ = SQLRenderer().render(schema.insertDefaultValues().onConflictDoNothing())
     }
+    expectStopMessage(result, "DEFAULT VALUES cannot have an ON CONFLICT clause")
   }
 
-  @Test("ON CONFLICT DO UPDATE without assignments stops")
-  func testUpsertWithoutAssignments() async {
-    await #expect(processExitsWith: .failure) {
-      let schema = TableSchema(name: "t", columns: [Column<Int>(name: "a")])
-      let insert = schema.insert([.integer(1)]).onConflictUpdate(assignments: [])
-      _ = SQLRenderer().render(insert)
+  @Test("NaN stops, since SQLite would store NULL")
+  func testNaN() async {
+    let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
+      let d = Column<Double>(name: "d")
+      _ = SQLRenderer().render(TableSchema(name: "t", columns: [d]).insert { d.set(.nan) })
     }
+    expectStopMessage(result, "SQLite can't store NaN")
   }
 
   @Test("ADD COLUMN with UNIQUE stops")
@@ -96,11 +99,21 @@ struct RendererPreconditionTests {
     }
   }
 
-  @Test("UPDATE without assignments stops")
-  func testUpdateWithoutAssignments() async {
+  @Test("UPDATE without assignments stops when rendered")
+  func testRenderUpdateWithoutAssignments() async {
     await #expect(processExitsWith: .failure) {
       let schema = TableSchema(name: "t", columns: [Column<Int>(name: "a")])
-      _ = SQLRenderer().render(schema.update(assignments: []))
+      _ = SQLRenderer().render(UpdateStatement(table: schema, assignments: []))
     }
   }
+}
+
+/// Checks that a process stopped by an exit test printed `fragment`, so a test can't pass because
+/// a different precondition fired.
+func expectStopMessage(
+  _ result: ExitTest.Result?, _ fragment: String,
+  sourceLocation: SourceLocation = #_sourceLocation
+) {
+  let output = String(decoding: result?.standardErrorContent ?? [], as: UTF8.self)
+  #expect(output.contains(fragment), "stderr: \(output)", sourceLocation: sourceLocation)
 }

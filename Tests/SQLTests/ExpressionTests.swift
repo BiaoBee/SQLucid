@@ -335,14 +335,14 @@ struct TypedExpressionTests {
     let renderer = SQLRenderer()
 
     #expect(
-      renderer.render(users.update(assignments: [age.set(name.length())], where: active))
+      renderer.render(users.update(where: active) { age.set(name.length()) })
         == "UPDATE \"users\" SET \"age\" = LENGTH(\"name\") WHERE \"active\""
     )
     #expect(
       renderer.render(users.delete(where: active)) == "DELETE FROM \"users\" WHERE \"active\"")
     #expect(renderer.render(users.delete()) == "DELETE FROM \"users\"")
     #expect(
-      renderer.render(users.update(assignments: [age.set(1)])) == "UPDATE \"users\" SET \"age\" = 1"
+      renderer.render(users.update { age.set(1) }) == "UPDATE \"users\" SET \"age\" = 1"
     )
     #expect(
       renderer.render(users.select().where(active)) == "SELECT * FROM \"users\" WHERE \"active\"")

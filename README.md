@@ -326,65 +326,75 @@ The package also includes SQLite-oriented DML builders.
 
 ### Insert
 
-```swift
-let users = TableSchema(
-    name: "users",
-    columns: [
-        Column<Int>(name: "id"),
-        Column<String>(name: "name"),
-        Column<Int>(name: "age")
-    ],
-    primaryKey: ["id"]
-)
+Inserts and updates set one column per line with the typed `set`, so values can't be swapped or given the wrong type. Columns left out get their default, and a line can use `if`, `if let` or `switch`:
 
-let insert = users.insert([
-    .integer(1),
-    .text("Biao"),
-    .integer(18)
-])
+```swift
+let insert = User.schema.insert {
+    User.id.set(1)
+    User.email.set("ada@example.com")
+    User.notes.set(note)              // note: String?, nil stores NULL
+    if let age { User.age.set(age) }  // left out when nil: the column's default applies
+}
 ```
+
+To insert many rows in one statement, pass a sequence and set the columns from each element. Every row must set the same columns:
+
+```swift
+let insertAll = User.schema.insert(users) { user in
+    User.id.set(user.id)
+    User.email.set(user.email)
+    User.notes.set(user.notes)
+}
+```
+
+`insert(mode: .orIgnore) { … }` and `insert(users, mode: .orReplace) { … }` choose a conflict mode, and `insertDefaultValues()` inserts a row of defaults. An insert takes values, not columns or expressions, since it has no row to read them from.
 
 ### Update
 
-```swift
-let name = Column<String>(name: "name")
-let age = Column<Int>(name: "age")
-
-let update = users.update(
-    assignments: [
-        name.set("Updated"),
-        age.set(21)
-    ],
-    where: age > 18
-)
-```
-
-To store `NULL` in an optional column, pass nil or an optional to `set`, or use `.null` in an insert:
+An update uses the same block. Its values can also be columns or expressions, read from the row being updated, and a column left out keeps its value:
 
 ```swift
-let insertNull = users.insert([.integer(2), .text("Ada"), .null])
-
-let notes = Column<String?>(name: "notes")
-let clear = users.update(assignments: [notes.set(nil)])
-
-let note: String? = "Optional values become NULL when nil"
-let setNote = users.update(assignments: [notes.set(note)])
+let update = User.schema.update(where: User.age > 18) {
+    User.name.set(User.name.upper())
+    User.active.set(true)
+    if let note { User.notes.set(note) }
+}
 ```
 
-Setting a `NOT NULL` column to nil is a compile error: `set` on a `Column<String>` takes a `String`. A `.null` in an insert still reaches the database, which rejects it with a constraint error, except under `INSERT OR IGNORE`, which skips the row, and `INSERT OR REPLACE`, which uses the column's default if it has one.
+The condition is a single expression, as in `delete(where:)`. `update { … }` without one updates every row, and `update(where: …, mode: .orIgnore) { … }` chooses a conflict mode.
+
+To store `NULL` in an optional column, pass nil or an optional to `set`:
+
+```swift
+let clear = User.schema.update(where: User.id == 1) {
+    User.notes.set(nil)
+}
+```
+
+Setting a `NOT NULL` column to nil is a compile error, in an insert or an update: `set` on a `Column<String>` takes a `String`.
+
+A `Double` that is infinite renders as `9e999` or `-9e999`, which SQLite reads as infinity. NaN stops, since SQLite would store it as `NULL`.
+
+Building an insert, update or upsert stops on mistakes SQLite would accept silently, or reject only when it runs the statement: a column set twice, a column of another table or alias as the target or in the value, and `excluded` outside an upsert. So does a block with every line skipped by its `if`s, an insert of no rows, and a multi-row insert whose rows set different columns.
 
 ### Delete
 
 ```swift
-let delete = users.delete(where: Column<Int>(name: "age") < 18)
+let delete = User.schema.delete(where: User.active == false)
 ```
 
 ### Upsert
 
 ```swift
-let upsert = users
-    .insert(columns: ["id", "name"], rows: [[.integer(1), .text("Biao")]])
-    .onConflictDoNothing(columns: ["id"])
+let upsert = User.schema
+    .insert {
+        User.id.set(1)
+        User.email.set("biao@example.com")
+        User.name.set("Biao")
+    }
+    .onConflictUpdate(columns: [User.id]) {   // the conflict target: columns, not strings
+        User.name.set(User.name.excluded)   // the value the insert tried to write
+    }
 ```
 
 ## Rendering
