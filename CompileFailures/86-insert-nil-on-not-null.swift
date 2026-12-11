@@ -4,8 +4,8 @@
 import SQL
 
 func failure() {
-  _ = User.schema.insert {
-    User.id.set(1)
-    User.name.set(nil)
+  _ = User.insert {
+    .id(1)
+    .name(nil)
   }
 }

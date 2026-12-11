@@ -45,7 +45,7 @@ public struct SQLRenderer {
   }
 
   public func render(_ statement: DMLStatement) -> String {
-    switch statement {
+    switch statement.kind {
     case .insert(let insertStatement):
       return render(insertStatement)
     case .update(let updateStatement):
@@ -101,7 +101,7 @@ public struct SQLRenderer {
     return "DROP INDEX\(ifExistsToken) \(renderIdentifier(name))"
   }
 
-  public func render(_ statement: InsertStatement) -> String {
+  public func render<Table>(_ statement: InsertStatement<Table>) -> String {
     let base = "\(statement.mode.sqlPrefix) INTO \(renderIdentifier(statement.table.name))"
 
     if statement.useDefaultValues {

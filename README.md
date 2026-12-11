@@ -84,16 +84,17 @@ struct User {
 }
 ```
 
-This generates typed column members, a schema value, and a conformance to `SQLTable`:
+This generates typed column members, a schema value, a `Values` type for writing rows, and conformances to `SQLTable` and `SQLWritableTable`:
 
 ```swift
 User.id
 User.email
 User.schema
 User.as("u").email
+User.insert { .id(1) }
 ```
 
-A `@Column` property can't be named `schema`, `as` or `sqlAlias`, since `@Schema` generates members with those names. A `private` struct gets `fileprivate` members; a `private` struct nested in another type isn't supported, so make it `fileprivate`.
+A `@Column` property can't be named `schema`, `as`, `sqlAlias`, `_assignments` or `_setting`, since `@Schema` generates members with those names. A `private` struct gets `fileprivate` members; a `private` struct nested in another type isn't supported, so make it `fileprivate`.
 
 Only properties annotated with `@Column` are included in the generated schema.
 
@@ -283,7 +284,7 @@ SELECT "employees"."name", "m"."name" FROM "employees" LEFT JOIN "employees" AS 
 
 Nothing checks at compile time that a column's table is part of the query. Forgetting a join fails when SQLite prepares the statement, with `no such column: posts.title`.
 
-A table written by hand, without `@Schema`, is queried by conforming a type to `SQLTable` and giving its columns `table:`, such as `Column<Int>(name: "id", table: "users")`. Columns without `table:` render unqualified.
+A table written by hand, without `@Schema`, is queried by conforming a type to `SQLTable` and giving its columns `table:`, such as `Column<Int>(name: "id", table: "users")`. Columns without `table:` render unqualified. Writing to it also needs `SQLWritableTable`, whose `Values` type has a method per column, as `@Schema` generates.
 
 ## DDL
 
@@ -322,78 +323,84 @@ Additional SQLite DDL support currently includes:
 
 ## DML
 
-The package also includes SQLite-oriented DML builders.
+Writes start from the table type, and each line of a block sets one column with a leading dot: `.name("Ada")`. A line takes the column's type, so values can't be swapped or given the wrong type, and typing `.` lists the table's columns.
 
 ### Insert
 
-Inserts and updates set one column per line with the typed `set`, so values can't be swapped or given the wrong type. Columns left out get their default, and a line can use `if`, `if let` or `switch`:
+Columns left out get their default, and a line can use `if`, `if let` or `switch`:
 
 ```swift
-let insert = User.schema.insert {
-    User.id.set(1)
-    User.email.set("ada@example.com")
-    User.notes.set(note)              // note: String?, nil stores NULL
-    if let age { User.age.set(age) }  // left out when nil: the column's default applies
+let insert = User.insert {
+    .id(1)
+    .email("ada@example.com")
+    .notes(note)          // note: String?, nil stores NULL
+    if let age {
+        .age(age)         // left out when nil: the column's default applies
+    }
 }
 ```
+
+Lines that follow each other chain, as SwiftUI modifiers do, so a short insert fits on one line: `User.insert { .id(1).email("ada@example.com") }`.
 
 To insert many rows in one statement, pass a sequence and set the columns from each element. Every row must set the same columns:
 
 ```swift
-let insertAll = User.schema.insert(users) { user in
-    User.id.set(user.id)
-    User.email.set(user.email)
-    User.notes.set(user.notes)
+let insertAll = User.insert(users) { user in
+    .id(user.id)
+    .email(user.email)
+    .notes(user.notes)
 }
 ```
 
-`insert(mode: .orIgnore) { … }` and `insert(users, mode: .orReplace) { … }` choose a conflict mode, and `insertDefaultValues()` inserts a row of defaults. An insert takes values, not columns or expressions, since it has no row to read them from.
+`insert(mode: .orIgnore) { … }` and `insert(users, mode: .orReplace) { … }` choose a conflict mode, and `User.insertDefaultValues()` inserts a row of defaults. An insert takes values, not columns or expressions, since it has no row to read them from.
 
 ### Update
 
 An update uses the same block. Its values can also be columns or expressions, read from the row being updated, and a column left out keeps its value:
 
 ```swift
-let update = User.schema.update(where: User.age > 18) {
-    User.name.set(User.name.upper())
-    User.active.set(true)
-    if let note { User.notes.set(note) }
+let update = User.update(where: User.age > 18) {
+    .name(User.name.upper())
+    .active(true)
+    if let note {
+        .notes(note)
+    }
 }
 ```
 
-The condition is a single expression, as in `delete(where:)`. `update { … }` without one updates every row, and `update(where: …, mode: .orIgnore) { … }` chooses a conflict mode.
+The condition is a single expression, as in `delete(where:)`. `User.update { … }` without one updates every row, and `update(where: …, mode: .orIgnore) { … }` chooses a conflict mode. Values that read a column name it in full, `User.name.upper()`: only the line's column takes the leading dot.
 
-To store `NULL` in an optional column, pass nil or an optional to `set`:
+To store `NULL` in an optional column, pass nil or an optional:
 
 ```swift
-let clear = User.schema.update(where: User.id == 1) {
-    User.notes.set(nil)
+let clear = User.update(where: User.id == 1) {
+    .notes(nil)
 }
 ```
 
-Setting a `NOT NULL` column to nil is a compile error, in an insert or an update: `set` on a `Column<String>` takes a `String`.
+Setting a `NOT NULL` column to nil is a compile error. So is a value of the wrong type, which reports the column and its type, such as `'name' is a column of type String`, and a column of another table, such as `.title("x")` in a `User.insert`.
 
 A `Double` that is infinite renders as `9e999` or `-9e999`, which SQLite reads as infinity. NaN stops, since SQLite would store it as `NULL`.
 
-Building an insert, update or upsert stops on mistakes SQLite would accept silently, or reject only when it runs the statement: a column set twice, a column of another table or alias as the target or in the value, and `excluded` outside an upsert. So does a block with every line skipped by its `if`s, an insert of no rows, and a multi-row insert whose rows set different columns.
+Building an insert, update or upsert stops on mistakes SQLite would accept silently, or reject only when it runs the statement: a column set twice, a value that reads another table or alias, and `excluded` outside an upsert. So does a block with every line skipped by its `if`s, an insert of no rows, and a multi-row insert whose rows set different columns.
 
 ### Delete
 
 ```swift
-let delete = User.schema.delete(where: User.active == false)
+let delete = User.delete(where: User.active == false)
 ```
 
 ### Upsert
 
 ```swift
-let upsert = User.schema
+let upsert = User
     .insert {
-        User.id.set(1)
-        User.email.set("biao@example.com")
-        User.name.set("Biao")
+        .id(1)
+        .email("biao@example.com")
+        .name("Biao")
     }
     .onConflictUpdate(columns: [User.id]) {   // the conflict target: columns, not strings
-        User.name.set(User.name.excluded)   // the value the insert tried to write
+        .name(User.name.excluded)             // the value the insert tried to write
     }
 ```
 

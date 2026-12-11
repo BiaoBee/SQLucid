@@ -56,8 +56,9 @@ func parseOptions(from node: AttributeSyntax) throws -> SchemaOptions {
   return options
 }
 
-/// Names `@Schema` generates: `schema` and `as(_:)` on the struct, and `sqlAlias` on `Aliased`.
-let reservedPropertyNames: Set<String> = ["schema", "as", "sqlAlias"]
+/// Names `@Schema` generates: `schema` and `as(_:)` on the struct, `sqlAlias` on `Aliased`, and
+/// `_assignments` and `_setting(_:)` on `Values`.
+let reservedPropertyNames: Set<String> = ["schema", "as", "sqlAlias", "_assignments", "_setting"]
 
 func storedColumns(in structDecl: StructDeclSyntax) throws -> [StoredColumn] {
   var columns: [StoredColumn] = []

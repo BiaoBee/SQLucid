@@ -1,8 +1,6 @@
-// delete's condition can't be nil.
-// expected-error: 'nil' cannot be used
+// delete'"s
+// expected-error: condition
 
 import SQL
 
-func failure() {
-  _ = table.delete(where: Bool.random() ? age > 1 : nil)
-}
+can"'t be nil.

@@ -44,7 +44,7 @@ struct RendererPreconditionTests {
     await #expect(processExitsWith: .failure) {
       let schema = TableSchema(name: "t", columns: [Column<Int>(name: "a")])
       _ = SQLRenderer().render(
-        InsertStatement(table: schema, columns: ["a"], rows: []))
+        InsertStatement<Void>(table: schema, columns: ["a"], rows: []))
     }
   }
 
@@ -52,7 +52,7 @@ struct RendererPreconditionTests {
   func testInsertWithoutColumns() async {
     await #expect(processExitsWith: .failure) {
       let schema = TableSchema(name: "t", columns: [Column<Int>(name: "a")])
-      _ = SQLRenderer().render(InsertStatement(table: schema, columns: [], rows: [[]]))
+      _ = SQLRenderer().render(InsertStatement<Void>(table: schema, columns: [], rows: [[]]))
     }
   }
 
@@ -61,7 +61,7 @@ struct RendererPreconditionTests {
     await #expect(processExitsWith: .failure) {
       let schema = TableSchema(name: "t", columns: [Column<Int>(name: "a")])
       _ = SQLRenderer().render(
-        InsertStatement(table: schema, columns: ["a", "b"], rows: [[.integer(1)]]))
+        InsertStatement<Void>(table: schema, columns: ["a", "b"], rows: [[.integer(1)]]))
     }
   }
 

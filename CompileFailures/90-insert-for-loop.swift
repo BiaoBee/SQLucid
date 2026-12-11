@@ -4,7 +4,9 @@
 import SQL
 
 func failure(ids: [Int]) {
-  _ = User.schema.insert {
-    for value in ids { User.id.set(value) }
+  _ = User.insert {
+    for value in ids {
+      .id(value)
+    }
   }
 }

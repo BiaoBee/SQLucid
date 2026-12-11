@@ -47,28 +47,28 @@ struct PublicAPITests {
     #expect(SQLRenderer().render(PublicAPIAccount.name.lower()) == "LOWER(\"accounts\".\"name\")")
   }
 
-  @Test("Writes are set lines, for one row, many rows, updates, upserts and deletes")
+  @Test("Writes are .column(…) lines, for one row, many rows, updates, upserts and deletes")
   func testPublicWrites() {
     let nickname: String? = nil
-    let single = PublicAPIAccount.schema.insert {
-      PublicAPIAccount.id.set(1)
+    let single = PublicAPIAccount.insert {
+      .id(1)
       if let nickname {
-        PublicAPIAccount.name.set(nickname)
+        .name(nickname)
       } else {
-        PublicAPIAccount.name.set("Ada")
+        .name("Ada")
       }
     }
-    let many = PublicAPIAccount.schema.insert([(2, "Bob"), (3, "Cy")]) { account in
-      PublicAPIAccount.id.set(account.0)
-      PublicAPIAccount.name.set(account.1)
-      PublicAPIAccount.active.set(true)
+    let many = PublicAPIAccount.insert([(2, "Bob"), (3, "Cy")]) { account in
+      .id(account.0)
+        .name(account.1)
+        .active(true)
     }
     .onConflictUpdate(columns: [PublicAPIAccount.id]) {
-      PublicAPIAccount.name.set(PublicAPIAccount.name.excluded)
+      .name(PublicAPIAccount.name.excluded)
     }
-    let update = PublicAPIAccount.schema.update(where: PublicAPIAccount.id == 1) {
-      PublicAPIAccount.name.set(PublicAPIAccount.name.upper())
-      PublicAPIAccount.active.set(PublicAPIAccount.id > 1)
+    let update = PublicAPIAccount.update(where: PublicAPIAccount.id == 1) {
+      .name(PublicAPIAccount.name.upper())
+        .active(PublicAPIAccount.id > 1)
     }
     let renderer = SQLRenderer()
 
@@ -84,7 +84,7 @@ struct PublicAPITests {
     )
     #expect(
       renderer.render(
-        .delete(PublicAPIAccount.schema.delete(where: PublicAPIAccount.active == false)))
+        .delete(PublicAPIAccount.delete(where: PublicAPIAccount.active == false)))
         == "DELETE FROM \"accounts\" WHERE (\"accounts\".\"active\" = FALSE)")
   }
 }

@@ -51,7 +51,9 @@ public enum UpsertAction: Sendable, Equatable {
   case update(assignments: [ColumnAssignment])
 }
 
-public struct InsertStatement: Sendable {
+/// An `INSERT`, made by `User.insert { … }`. `Table` is the `@Schema` type it inserts into, so
+/// `onConflictUpdate` can take the same `.column(…)` lines.
+public struct InsertStatement<Table>: Sendable {
   let table: TableSchema
   let columns: [String]
   let rows: [[SQLValue]]
@@ -60,7 +62,7 @@ public struct InsertStatement: Sendable {
   let upsertClause: UpsertClause?
 
   /// Untyped: values aren't checked against their columns. Public code inserts through
-  /// `insert { … }`, whose `set` takes each column's type.
+  /// `User.insert { … }`, whose lines take each column's type.
   init(
     table: TableSchema,
     columns: [String],
@@ -79,6 +81,13 @@ public struct InsertStatement: Sendable {
 
   func with(_ upsertClause: UpsertClause) -> InsertStatement {
     InsertStatement(
+      table: table, columns: columns, rows: rows, mode: mode, useDefaultValues: useDefaultValues,
+      upsertClause: upsertClause)
+  }
+
+  /// The same statement, without its table type.
+  var untyped: InsertStatement<Void> {
+    InsertStatement<Void>(
       table: table, columns: columns, rows: rows, mode: mode, useDefaultValues: useDefaultValues,
       upsertClause: upsertClause)
   }
@@ -104,11 +113,22 @@ public struct InsertStatement: Sendable {
     }
   }
 
+  func onConflictUpdate(
+    columns: [any ColumnRepresentable]?, assignments: [ColumnAssignment]
+  ) -> InsertStatement {
+    checkAssignments(assignments, of: table, in: "ON CONFLICT DO UPDATE", allowsExcluded: true)
+    return with(
+      UpsertClause(
+        conflictColumns: conflictTarget(columns), action: .update(assignments: assignments)))
+  }
+}
+
+extension InsertStatement where Table: SQLWritableTable {
   /// On a conflict, updates the existing row, setting a column on each line:
   ///
   /// ```swift
-  /// .onConflictUpdate(columns: [User.id]) {
-  ///   User.name.set(User.name.excluded)
+  /// User.insert { … }.onConflictUpdate(columns: [User.id]) {
+  ///   .name(User.name.excluded)
   /// }
   /// ```
   ///
@@ -117,18 +137,14 @@ public struct InsertStatement: Sendable {
   /// stops.
   public func onConflictUpdate(
     columns: [any ColumnRepresentable]? = nil,
-    @AssignmentBuilder _ content: () -> [ColumnAssignment]
+    @ColumnValuesBuilder<Table.Values> _ content: () -> Table.Values
   ) -> InsertStatement {
-    let assignments = content()
-    checkAssignments(assignments, of: table, in: "ON CONFLICT DO UPDATE", allowsExcluded: true)
-    return with(
-      UpsertClause(
-        conflictColumns: conflictTarget(columns), action: .update(assignments: assignments)))
+    onConflictUpdate(columns: columns, assignments: content()._assignments)
   }
 }
 
-/// A column and its new value, made by `set`, one per line of an `insert`, `update` or
-/// `onConflictUpdate` block.
+/// A column and its new value, made by `set`. Each `.column(…)` line of an `insert`, `update` or
+/// `onConflictUpdate` block makes one.
 public struct ColumnAssignment: Sendable, Equatable {
   let column: String
   /// The table or alias of the column, if it has one, so a column of another table can be caught.
@@ -235,15 +251,33 @@ public struct DeleteStatement: Sendable {
   }
 }
 
-public enum DMLStatement: Sendable {
-  case insert(InsertStatement)
-  case update(UpdateStatement)
-  case delete(DeleteStatement)
+/// A statement to render with `SQLRenderer.render(_:)`, such as `.insert(User.insert { … })`.
+public struct DMLStatement: Sendable {
+  enum Kind: Sendable {
+    case insert(InsertStatement<Void>)
+    case update(UpdateStatement)
+    case delete(DeleteStatement)
+  }
+
+  let kind: Kind
+
+  public static func insert<Table>(_ statement: InsertStatement<Table>) -> DMLStatement {
+    DMLStatement(kind: .insert(statement.untyped))
+  }
+
+  public static func update(_ statement: UpdateStatement) -> DMLStatement {
+    DMLStatement(kind: .update(statement))
+  }
+
+  public static func delete(_ statement: DeleteStatement) -> DMLStatement {
+    DMLStatement(kind: .delete(statement))
+  }
 }
 
 extension Column where T: SQLRepresentable {
   /// Sets the column to `value`. Only an optional column takes nil, which sets it to `NULL`, so
-  /// `User.name.set(nil)` doesn't compile when `name` is a `Column<String>`.
+  /// `User.name.set(nil)` doesn't compile when `name` is a `Column<String>`. The `.name(…)` lines
+  /// that `@Schema` generates are written with these.
   public func set(_ value: T) -> ColumnAssignment {
     ColumnAssignment(column: name, table: table, value: .literal(T.sqlValue(value)))
   }
@@ -265,46 +299,205 @@ extension Column where T: SQLRepresentable {
   }
 }
 
-extension TableSchema {
-  /// Inserts one row, setting a column on each line with the typed `set`:
+// MARK: - Writing to a table
+
+/// The `.column(…)` lines of an `insert`, `update` or `onConflictUpdate` block. `@Schema`
+/// generates a conforming `Values` type with one method per column, such as `.name("Ada")`, so
+/// each line takes its column's type. Its members start with `_`, since columns share the
+/// namespace.
+public protocol SQLColumnValues: Sendable {
+  init()
+  var _assignments: [ColumnAssignment] { get set }
+}
+
+extension SQLColumnValues {
+  /// Adds a line. The generated methods call this.
+  public func _setting(_ assignment: ColumnAssignment) -> Self {
+    var values = self
+    values._assignments.append(assignment)
+    return values
+  }
+}
+
+/// A table that can be written with `.column(…)` lines. `@Schema` adds this conformance.
+public protocol SQLWritableTable: SQLTable {
+  associatedtype Values: SQLColumnValues
+}
+
+extension SQLWritableTable {
+  /// Inserts one row, setting a column on each line:
   ///
   /// ```swift
-  /// User.schema.insert {
-  ///   User.id.set(1)
-  ///   User.name.set("Ada")
-  ///   if let email { User.email.set(email) }
+  /// User.insert {
+  ///   .id(1)
+  ///   .name("Ada")
+  ///   if let email {
+  ///     .email(email)
+  ///   }
   /// }
   /// ```
   ///
   /// Columns left out get their default. At least one line must remain after `if`, or building
   /// the statement stops: `insertDefaultValues()` inserts a row of defaults.
-  public func insert(
+  public static func insert(
     mode: InsertMode = .insert,
-    @AssignmentBuilder _ values: () -> [ColumnAssignment]
-  ) -> InsertStatement {
-    insertStatement(rows: [values()], mode: mode)
+    @ColumnValuesBuilder<Values> _ content: () -> Values
+  ) -> InsertStatement<Self> {
+    schema.insertStatement(rows: [content()._assignments], mode: mode)
   }
 
   /// Inserts one row for each element, in one statement:
   ///
   /// ```swift
-  /// User.schema.insert(users) { user in
-  ///   User.id.set(user.id)
-  ///   User.name.set(user.name)
+  /// User.insert(users) { user in
+  ///   .id(user.id)
+  ///   .name(user.name)
   /// }
   /// ```
   ///
   /// Every row must set the same columns, in any order, or building the statement stops. So
   /// must an empty sequence, which leaves nothing to insert.
-  public func insert<Row>(
+  public static func insert<Row>(
     _ rows: some Sequence<Row>,
     mode: InsertMode = .insert,
+    @ColumnValuesBuilder<Values> _ content: (Row) -> Values
+  ) -> InsertStatement<Self> {
+    schema.insertStatement(rows: rows.map { content($0)._assignments }, mode: mode)
+  }
+
+  /// Inserts a row of defaults: `INSERT INTO … DEFAULT VALUES`.
+  public static func insertDefaultValues(mode: InsertMode = .insert) -> InsertStatement<Self> {
+    schema.defaultValuesStatement(mode: mode)
+  }
+
+  /// Updates every row, setting a column on each line, as in `insert`. The condition on
+  /// `update(where:)` is required, so a missing condition can't turn a targeted update into this
+  /// one.
+  public static func update(
+    mode: UpdateMode = .update,
+    @ColumnValuesBuilder<Values> _ content: () -> Values
+  ) -> UpdateStatement {
+    schema.update(assignments: content()._assignments, whereClause: nil, mode: mode)
+  }
+
+  /// Updates the rows that match `condition`, setting a column on each line:
+  ///
+  /// ```swift
+  /// User.update(where: User.id == 1) {
+  ///   .name(User.name.upper())
+  ///   if let email {
+  ///     .email(email)
+  ///   }
+  /// }
+  /// ```
+  ///
+  /// A value can be a column or an expression, read from the row being updated, and a column left
+  /// out keeps its value. At least one line must remain after `if`, or building the statement
+  /// stops.
+  public static func update(
+    where condition: some SQLOperand<Bool>,
+    mode: UpdateMode = .update,
+    @ColumnValuesBuilder<Values> _ content: () -> Values
+  ) -> UpdateStatement {
+    schema.update(assignments: content()._assignments, whereClause: condition.node, mode: mode)
+  }
+
+  /// Deletes every row. The condition on `delete(where:)` is required, so a missing condition
+  /// can't turn a targeted delete into this one.
+  public static func delete() -> DeleteStatement {
+    schema.delete()
+  }
+
+  public static func delete(where condition: some SQLOperand<Bool>) -> DeleteStatement {
+    schema.delete(where: condition)
+  }
+}
+
+/// Collects the `.column(…)` lines of an `insert`, `update` or `onConflictUpdate` block. Lines
+/// that follow each other chain into one value, and the builder joins the values that `if`,
+/// `if let` and `switch` separate. A column left out of an insert gets its default, and one left
+/// out of an update keeps its value.
+@resultBuilder
+public enum ColumnValuesBuilder<Values: SQLColumnValues> {
+  public static func buildExpression(_ values: Values) -> Values {
+    values
+  }
+
+  @available(
+    *, unavailable, message: "write the column with a leading dot, such as '.name(value)'"
+  )
+  public static func buildExpression(_ assignment: ColumnAssignment) -> Values {
+    Values()
+  }
+
+  @available(*, unavailable, message: "each line sets a column, such as '.name(value)'")
+  public static func buildExpression<Value>(_ value: some SQLOperand<Value>) -> Values {
+    Values()
+  }
+
+  public static func buildPartialBlock(first: Values) -> Values {
+    first
+  }
+
+  public static func buildPartialBlock(accumulated: Values, next: Values) -> Values {
+    var values = accumulated
+    values._assignments += next._assignments
+    return values
+  }
+
+  public static func buildOptional(_ component: Values?) -> Values {
+    component ?? Values()
+  }
+
+  public static func buildEither(first component: Values) -> Values {
+    component
+  }
+
+  public static func buildEither(second component: Values) -> Values {
+    component
+  }
+
+  public static func buildLimitedAvailability(_ component: Values) -> Values {
+    component
+  }
+
+  @available(*, unavailable, message: "a column is set once: write each line on its own")
+  public static func buildArray(_ components: [Values]) -> Values {
+    Values()
+  }
+
+  @available(
+    *, unavailable,
+    message:
+      "a block sets at least one column: to insert a row of only defaults, use insertDefaultValues()"
+  )
+  public static func buildBlock() -> Values {
+    Values()
+  }
+}
+
+// MARK: - Untyped statements
+
+// Writes on a `TableSchema`, with `set` lines. The typed entry points above build on these, and
+// the tests reach them through `@testable` to render statements on hand-written schemas.
+
+extension TableSchema {
+  func insert(mode: InsertMode = .insert, @AssignmentBuilder _ values: () -> [ColumnAssignment])
+    -> InsertStatement<Void>
+  {
+    insertStatement(rows: [values()], mode: mode)
+  }
+
+  func insert<Row>(
+    _ rows: some Sequence<Row>, mode: InsertMode = .insert,
     @AssignmentBuilder _ values: (Row) -> [ColumnAssignment]
-  ) -> InsertStatement {
+  ) -> InsertStatement<Void> {
     insertStatement(rows: rows.map(values), mode: mode)
   }
 
-  private func insertStatement(rows: [[ColumnAssignment]], mode: InsertMode) -> InsertStatement {
+  func insertStatement<Table>(rows: [[ColumnAssignment]], mode: InsertMode)
+    -> InsertStatement<Table>
+  {
     var columns: [String]?
     var rendered: [[SQLValue]] = []
 
@@ -339,55 +532,50 @@ extension TableSchema {
     checkAssignments(row, of: self, in: "INSERT")
   }
 
-  public func insertDefaultValues(mode: InsertMode = .insert) -> InsertStatement {
+  func defaultValuesStatement<Table>(mode: InsertMode) -> InsertStatement<Table> {
     InsertStatement(table: self, columns: [], rows: [], mode: mode, useDefaultValues: true)
   }
 
-  /// Updates every row, setting a column on each line, as in `insert { … }`. The condition on
-  /// `update(where:)` is required, so a missing condition can't turn a targeted update into this
-  /// one.
-  public func update(
-    mode: UpdateMode = .update,
-    @AssignmentBuilder _ content: () -> [ColumnAssignment]
-  ) -> UpdateStatement {
+  func insertDefaultValues(mode: InsertMode = .insert) -> InsertStatement<Void> {
+    defaultValuesStatement(mode: mode)
+  }
+
+  func update(mode: UpdateMode = .update, @AssignmentBuilder _ content: () -> [ColumnAssignment])
+    -> UpdateStatement
+  {
     update(assignments: content(), whereClause: nil, mode: mode)
   }
 
-  /// Updates the rows that match `condition`, setting a column on each line:
-  ///
-  /// ```swift
-  /// User.schema.update(where: User.id == 1) {
-  ///   User.name.set(User.name.upper())
-  ///   if let email { User.email.set(email) }
-  /// }
-  /// ```
-  ///
-  /// A value can be a column or an expression, read from the row being updated. At least one line
-  /// must remain after `if`, or building the statement stops.
-  public func update(
-    where condition: some SQLOperand<Bool>,
-    mode: UpdateMode = .update,
+  func update(
+    where condition: some SQLOperand<Bool>, mode: UpdateMode = .update,
     @AssignmentBuilder _ content: () -> [ColumnAssignment]
   ) -> UpdateStatement {
     update(assignments: content(), whereClause: condition.node, mode: mode)
   }
 
-  private func update(
-    assignments: [ColumnAssignment], whereClause: Expression?, mode: UpdateMode
-  ) -> UpdateStatement {
+  func update(assignments: [ColumnAssignment], whereClause: Expression?, mode: UpdateMode)
+    -> UpdateStatement
+  {
     checkAssignments(assignments, of: self, in: "UPDATE")
     return UpdateStatement(
       table: self, assignments: assignments, whereClause: whereClause, mode: mode)
   }
 
-  /// Deletes every row. The condition on `delete(where:)` is required, so a missing condition
-  /// can't turn a targeted delete into this one.
-  public func delete() -> DeleteStatement {
+  func delete() -> DeleteStatement {
     DeleteStatement(table: self, whereClause: nil)
   }
 
-  public func delete(where condition: some SQLOperand<Bool>) -> DeleteStatement {
+  func delete(where condition: some SQLOperand<Bool>) -> DeleteStatement {
     DeleteStatement(table: self, whereClause: condition.node)
+  }
+}
+
+extension InsertStatement where Table == Void {
+  func onConflictUpdate(
+    columns: [any ColumnRepresentable]? = nil,
+    @AssignmentBuilder _ content: () -> [ColumnAssignment]
+  ) -> InsertStatement {
+    onConflictUpdate(columns: columns, assignments: content())
   }
 }
 
@@ -403,50 +591,49 @@ extension ColumnAssignment {
   }
 }
 
-/// Collects the lines of an `insert`, `update` or `onConflictUpdate` block, each setting one
-/// column with `set`. Lines can use `if`, `if let` and `switch`. A column left out of an insert
-/// gets its default, and one left out of an update keeps its value.
+/// Collects the `set` lines of the untyped statements above, as `ColumnValuesBuilder` collects
+/// `.column(…)` lines.
 @resultBuilder
-public enum AssignmentBuilder {
-  public static func buildExpression(_ assignment: ColumnAssignment) -> [ColumnAssignment] {
+enum AssignmentBuilder {
+  static func buildExpression(_ assignment: ColumnAssignment) -> [ColumnAssignment] {
     [assignment]
   }
 
   @available(*, unavailable, message: "each line sets a column: write 'column.set(value)'")
-  public static func buildExpression<Value>(_ value: some SQLOperand<Value>) -> [ColumnAssignment] {
+  static func buildExpression<Value>(_ value: some SQLOperand<Value>) -> [ColumnAssignment] {
     []
   }
 
-  public static func buildPartialBlock(first: [ColumnAssignment]) -> [ColumnAssignment] {
+  static func buildPartialBlock(first: [ColumnAssignment]) -> [ColumnAssignment] {
     first
   }
 
-  public static func buildPartialBlock(
+  static func buildPartialBlock(
     accumulated: [ColumnAssignment], next: [ColumnAssignment]
   ) -> [ColumnAssignment] {
     accumulated + next
   }
 
-  public static func buildOptional(_ component: [ColumnAssignment]?) -> [ColumnAssignment] {
+  static func buildOptional(_ component: [ColumnAssignment]?) -> [ColumnAssignment] {
     component ?? []
   }
 
-  public static func buildEither(first component: [ColumnAssignment]) -> [ColumnAssignment] {
+  static func buildEither(first component: [ColumnAssignment]) -> [ColumnAssignment] {
     component
   }
 
-  public static func buildEither(second component: [ColumnAssignment]) -> [ColumnAssignment] {
+  static func buildEither(second component: [ColumnAssignment]) -> [ColumnAssignment] {
     component
   }
 
-  public static func buildLimitedAvailability(_ component: [ColumnAssignment])
+  static func buildLimitedAvailability(_ component: [ColumnAssignment])
     -> [ColumnAssignment]
   {
     component
   }
 
   @available(*, unavailable, message: "a column is set once: write each 'set' on its own line")
-  public static func buildArray(_ components: [[ColumnAssignment]]) -> [ColumnAssignment] {
+  static func buildArray(_ components: [[ColumnAssignment]]) -> [ColumnAssignment] {
     []
   }
 
@@ -455,7 +642,7 @@ public enum AssignmentBuilder {
     message:
       "a block sets at least one column: to insert a row of only defaults, use insertDefaultValues()"
   )
-  public static func buildBlock() -> [ColumnAssignment] {
+  static func buildBlock() -> [ColumnAssignment] {
     []
   }
 }

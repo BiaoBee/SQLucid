@@ -4,5 +4,5 @@
 import SQL
 
 func failure() {
-  _ = User.schema.insert {}
+  _ = User.insert {}
 }

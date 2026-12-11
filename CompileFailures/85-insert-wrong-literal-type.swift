@@ -1,11 +1,11 @@
 // An insert value takes its column's type.
-// expected-error: cannot convert value of type 'String'
+// expected-error: 'active' is a column of type Bool
 
 import SQL
 
 func failure() {
-  _ = User.schema.insert {
-    User.id.set(1)
-    User.active.set("yes")
+  _ = User.insert {
+    .id(1)
+    .active("yes")
   }
 }

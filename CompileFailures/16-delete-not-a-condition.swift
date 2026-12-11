@@ -1,8 +1,8 @@
 // delete takes only a condition.
-// expected-error: 'delete(where:)'
+// expected-error: static method 'delete(where:)' requires the types
 
 import SQL
 
 func failure() {
-  _ = table.delete(where: age)
+  _ = User.delete(where: User.id)
 }

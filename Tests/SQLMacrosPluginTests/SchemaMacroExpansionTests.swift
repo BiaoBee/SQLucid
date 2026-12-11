@@ -54,9 +54,107 @@ struct SchemaMacroExpansionTests {
             public static func `as`(_ alias: String) -> Aliased {
                 Aliased(sqlAlias: alias)
             }
+
+            public struct Values: SQLColumnValues {
+                public var _assignments: [ColumnAssignment] = []
+                public init() {
+                }
+                @available(*, unavailable, message: "'id' is a column of type Int")
+                public static func id<T>(_ value: T) -> Values {
+                    Values()
+                }
+                @available(*, unavailable, message: "'id' is a column of type Int")
+                public func id<T>(_ value: T) -> Values {
+                    Values()
+                }
+                public static func id(_ value: Int) -> Values {
+                    Values().id(value)
+                }
+                public func id(_ value: Int) -> Values {
+                    _setting(User.id.set(value))
+                }
+                public static func id<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                    Values().id(value)
+                }
+                public func id<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                    _setting(User.id.set(value))
+                }
+                @available(*, unavailable, message: "'name' is a column of type String?")
+                public static func name<T>(_ value: T) -> Values {
+                    Values()
+                }
+                @available(*, unavailable, message: "'name' is a column of type String?")
+                public func name<T>(_ value: T) -> Values {
+                    Values()
+                }
+                public static func name(_ value: String?) -> Values {
+                    Values().name(value)
+                }
+                public func name(_ value: String?) -> Values {
+                    _setting(User.name.set(value))
+                }
+                public static func name<E: SQLOperand>(_ value: E) -> Values where E.Value == String? {
+                    Values().name(value)
+                }
+                public func name<E: SQLOperand>(_ value: E) -> Values where E.Value == String? {
+                    _setting(User.name.set(value))
+                }
+                public static func name<E: SQLOperand>(_ value: E) -> Values where E.Value == String {
+                    Values().name(value)
+                }
+                public func name<E: SQLOperand>(_ value: E) -> Values where E.Value == String {
+                    _setting(User.name.set(value))
+                }
+                @available(*, unavailable, message: "'active' is a column of type Bool")
+                public static func active<T>(_ value: T) -> Values {
+                    Values()
+                }
+                @available(*, unavailable, message: "'active' is a column of type Bool")
+                public func active<T>(_ value: T) -> Values {
+                    Values()
+                }
+                public static func active(_ value: Bool) -> Values {
+                    Values().active(value)
+                }
+                public func active(_ value: Bool) -> Values {
+                    _setting(User.active.set(value))
+                }
+                public static func active<E: SQLOperand>(_ value: E) -> Values where E.Value == Bool {
+                    Values().active(value)
+                }
+                public func active<E: SQLOperand>(_ value: E) -> Values where E.Value == Bool {
+                    _setting(User.active.set(value))
+                }
+                @available(*, unavailable, message: "'age' is a column of type Int?")
+                public static func age<T>(_ value: T) -> Values {
+                    Values()
+                }
+                @available(*, unavailable, message: "'age' is a column of type Int?")
+                public func age<T>(_ value: T) -> Values {
+                    Values()
+                }
+                public static func age(_ value: Int?) -> Values {
+                    Values().age(value)
+                }
+                public func age(_ value: Int?) -> Values {
+                    _setting(User.age.set(value))
+                }
+                public static func age<E: SQLOperand>(_ value: E) -> Values where E.Value == Int? {
+                    Values().age(value)
+                }
+                public func age<E: SQLOperand>(_ value: E) -> Values where E.Value == Int? {
+                    _setting(User.age.set(value))
+                }
+                public static func age<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                    Values().age(value)
+                }
+                public func age<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                    _setting(User.age.set(value))
+                }
+            }
         }
 
-        extension User: SQLTable {
+        extension User: SQLTable, SQLWritableTable {
         }
         """
     )
@@ -90,9 +188,35 @@ struct SchemaMacroExpansionTests {
             static func `as`(_ alias: String) -> Aliased {
                 Aliased(sqlAlias: alias)
             }
+
+            struct Values: SQLColumnValues {
+                var _assignments: [ColumnAssignment] = []
+                init() {
+                }
+                @available(*, unavailable, message: "'id' is a column of type Int")
+                static func id<T>(_ value: T) -> Values {
+                    Values()
+                }
+                @available(*, unavailable, message: "'id' is a column of type Int")
+                func id<T>(_ value: T) -> Values {
+                    Values()
+                }
+                static func id(_ value: Int) -> Values {
+                    Values().id(value)
+                }
+                func id(_ value: Int) -> Values {
+                    _setting(Book.id.set(value))
+                }
+                static func id<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                    Values().id(value)
+                }
+                func id<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                    _setting(Book.id.set(value))
+                }
+            }
         }
 
-        extension Book: SQLTable {
+        extension Book: SQLTable, SQLWritableTable {
         }
         """
     )
@@ -129,9 +253,41 @@ struct SchemaMacroExpansionTests {
             static func `as`(_ alias: String) -> Aliased {
                 Aliased(sqlAlias: alias)
             }
+
+            struct Values: SQLColumnValues {
+                var _assignments: [ColumnAssignment] = []
+                init() {
+                }
+                @available(*, unavailable, message: "'v' is a column of type Int?")
+                static func v<T>(_ value: T) -> Values {
+                    Values()
+                }
+                @available(*, unavailable, message: "'v' is a column of type Int?")
+                func v<T>(_ value: T) -> Values {
+                    Values()
+                }
+                static func v(_ value: Int?) -> Values {
+                    Values().v(value)
+                }
+                func v(_ value: Int?) -> Values {
+                    _setting(A.v.set(value))
+                }
+                static func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int? {
+                    Values().v(value)
+                }
+                func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int? {
+                    _setting(A.v.set(value))
+                }
+                static func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                    Values().v(value)
+                }
+                func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                    _setting(A.v.set(value))
+                }
+            }
         }
 
-        extension A: SQLTable {
+        extension A: SQLTable, SQLWritableTable {
         }
         """
     )
@@ -165,9 +321,41 @@ struct SchemaMacroExpansionTests {
             static func `as`(_ alias: String) -> Aliased {
                 Aliased(sqlAlias: alias)
             }
+
+            struct Values: SQLColumnValues {
+                var _assignments: [ColumnAssignment] = []
+                init() {
+                }
+                @available(*, unavailable, message: "'v' is a column of type String?")
+                static func v<T>(_ value: T) -> Values {
+                    Values()
+                }
+                @available(*, unavailable, message: "'v' is a column of type String?")
+                func v<T>(_ value: T) -> Values {
+                    Values()
+                }
+                static func v(_ value: String?) -> Values {
+                    Values().v(value)
+                }
+                func v(_ value: String?) -> Values {
+                    _setting(A.v.set(value))
+                }
+                static func v<E: SQLOperand>(_ value: E) -> Values where E.Value == String? {
+                    Values().v(value)
+                }
+                func v<E: SQLOperand>(_ value: E) -> Values where E.Value == String? {
+                    _setting(A.v.set(value))
+                }
+                static func v<E: SQLOperand>(_ value: E) -> Values where E.Value == String {
+                    Values().v(value)
+                }
+                func v<E: SQLOperand>(_ value: E) -> Values where E.Value == String {
+                    _setting(A.v.set(value))
+                }
+            }
         }
 
-        extension A: SQLTable {
+        extension A: SQLTable, SQLWritableTable {
         }
         """
     )
@@ -201,9 +389,35 @@ struct SchemaMacroExpansionTests {
             static func `as`(_ alias: String) -> Aliased {
                 Aliased(sqlAlias: alias)
             }
+
+            struct Values: SQLColumnValues {
+                var _assignments: [ColumnAssignment] = []
+                init() {
+                }
+                @available(*, unavailable, message: "'order' is a column of type Int")
+                static func `order`<T>(_ value: T) -> Values {
+                    Values()
+                }
+                @available(*, unavailable, message: "'order' is a column of type Int")
+                func `order`<T>(_ value: T) -> Values {
+                    Values()
+                }
+                static func `order`(_ value: Int) -> Values {
+                    Values().`order`(value)
+                }
+                func `order`(_ value: Int) -> Values {
+                    _setting(A.`order`.set(value))
+                }
+                static func `order`<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                    Values().`order`(value)
+                }
+                func `order`<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                    _setting(A.`order`.set(value))
+                }
+            }
         }
 
-        extension A: SQLTable {
+        extension A: SQLTable, SQLWritableTable {
         }
         """
     )
@@ -244,9 +458,55 @@ struct SchemaMacroExpansionTests {
             static func `as`(_ alias: String) -> Aliased {
                 Aliased(sqlAlias: alias)
             }
+
+            struct Values: SQLColumnValues {
+                var _assignments: [ColumnAssignment] = []
+                init() {
+                }
+                @available(*, unavailable, message: "'userId' is a column of type Int")
+                static func userId<T>(_ value: T) -> Values {
+                    Values()
+                }
+                @available(*, unavailable, message: "'userId' is a column of type Int")
+                func userId<T>(_ value: T) -> Values {
+                    Values()
+                }
+                static func userId(_ value: Int) -> Values {
+                    Values().userId(value)
+                }
+                func userId(_ value: Int) -> Values {
+                    _setting(Membership.userId.set(value))
+                }
+                static func userId<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                    Values().userId(value)
+                }
+                func userId<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                    _setting(Membership.userId.set(value))
+                }
+                @available(*, unavailable, message: "'role' is a column of type String")
+                static func role<T>(_ value: T) -> Values {
+                    Values()
+                }
+                @available(*, unavailable, message: "'role' is a column of type String")
+                func role<T>(_ value: T) -> Values {
+                    Values()
+                }
+                static func role(_ value: String) -> Values {
+                    Values().role(value)
+                }
+                func role(_ value: String) -> Values {
+                    _setting(Membership.role.set(value))
+                }
+                static func role<E: SQLOperand>(_ value: E) -> Values where E.Value == String {
+                    Values().role(value)
+                }
+                func role<E: SQLOperand>(_ value: E) -> Values where E.Value == String {
+                    _setting(Membership.role.set(value))
+                }
+            }
         }
 
-        extension Membership: SQLTable {
+        extension Membership: SQLTable, SQLWritableTable {
         }
         """
     )
@@ -300,9 +560,35 @@ struct SchemaMacroExpansionTests {
             static func `as`(_ alias: String) -> Aliased {
                 Aliased(sqlAlias: alias)
             }
+
+            struct Values: SQLColumnValues {
+                var _assignments: [ColumnAssignment] = []
+                init() {
+                }
+                @available(*, unavailable, message: "'v' is a column of type Int")
+                static func v<T>(_ value: T) -> Values {
+                    Values()
+                }
+                @available(*, unavailable, message: "'v' is a column of type Int")
+                func v<T>(_ value: T) -> Values {
+                    Values()
+                }
+                static func v(_ value: Int) -> Values {
+                    Values().v(value)
+                }
+                func v(_ value: Int) -> Values {
+                    _setting(A.v.set(value))
+                }
+                static func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                    Values().v(value)
+                }
+                func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                    _setting(A.v.set(value))
+                }
+            }
         }
 
-        extension A: SQLTable {
+        extension A: SQLTable, SQLWritableTable {
         }
         """
     )
@@ -336,9 +622,35 @@ struct SchemaMacroExpansionTests {
             static func `as`(_ alias: String) -> Aliased {
                 Aliased(sqlAlias: alias)
             }
+
+            struct Values: SQLColumnValues {
+                var _assignments: [ColumnAssignment] = []
+                init() {
+                }
+                @available(*, unavailable, message: "'v' is a column of type Int")
+                static func v<T>(_ value: T) -> Values {
+                    Values()
+                }
+                @available(*, unavailable, message: "'v' is a column of type Int")
+                func v<T>(_ value: T) -> Values {
+                    Values()
+                }
+                static func v(_ value: Int) -> Values {
+                    Values().v(value)
+                }
+                func v(_ value: Int) -> Values {
+                    _setting(A.v.set(value))
+                }
+                static func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                    Values().v(value)
+                }
+                func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                    _setting(A.v.set(value))
+                }
+            }
         }
 
-        extension A: SQLTable {
+        extension A: SQLTable, SQLWritableTable {
         }
         """
     )
@@ -372,9 +684,35 @@ struct SchemaMacroExpansionTests {
             fileprivate static func `as`(_ alias: String) -> Aliased {
                 Aliased(sqlAlias: alias)
             }
+
+            fileprivate struct Values: SQLColumnValues {
+                fileprivate var _assignments: [ColumnAssignment] = []
+                fileprivate init() {
+                }
+                @available(*, unavailable, message: "'v' is a column of type Int")
+                fileprivate static func v<T>(_ value: T) -> Values {
+                    Values()
+                }
+                @available(*, unavailable, message: "'v' is a column of type Int")
+                fileprivate func v<T>(_ value: T) -> Values {
+                    Values()
+                }
+                fileprivate static func v(_ value: Int) -> Values {
+                    Values().v(value)
+                }
+                fileprivate func v(_ value: Int) -> Values {
+                    _setting(A.v.set(value))
+                }
+                fileprivate static func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                    Values().v(value)
+                }
+                fileprivate func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                    _setting(A.v.set(value))
+                }
+            }
         }
 
-        extension A: SQLTable {
+        extension A: SQLTable, SQLWritableTable {
         }
         """
     )
@@ -678,6 +1016,22 @@ private let invalidCases: [InvalidMacroCase] = [
       "a @Column property cannot be named 'sqlAlias': @Schema generates a member with that name",
     column: 5
   ),
+  schemaError(
+    "column named _assignments",
+    member: "@Column let _assignments: String",
+    expandedMember: "let _assignments: String",
+    message:
+      "a @Column property cannot be named '_assignments': @Schema generates a member with that name",
+    column: 5
+  ),
+  schemaError(
+    "column named _setting",
+    member: "@Column let _setting: String",
+    expandedMember: "let _setting: String",
+    message:
+      "a @Column property cannot be named '_setting': @Schema generates a member with that name",
+    column: 5
+  ),
   InvalidMacroCase(
     name: "private struct nested in another type",
     source: """
@@ -788,9 +1142,35 @@ private let invalidCases: [InvalidMacroCase] = [
           static func `as`(_ alias: String) -> Aliased {
               Aliased(sqlAlias: alias)
           }
+
+          struct Values: SQLColumnValues {
+              var _assignments: [ColumnAssignment] = []
+              init() {
+              }
+              @available(*, unavailable, message: "'v' is a column of type Int")
+              static func v<T>(_ value: T) -> Values {
+                  Values()
+              }
+              @available(*, unavailable, message: "'v' is a column of type Int")
+              func v<T>(_ value: T) -> Values {
+                  Values()
+              }
+              static func v(_ value: Int) -> Values {
+                  Values().v(value)
+              }
+              func v(_ value: Int) -> Values {
+                  _setting(A.v.set(value))
+              }
+              static func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                  Values().v(value)
+              }
+              func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                  _setting(A.v.set(value))
+              }
+          }
       }
 
-      extension A: SQLTable {
+      extension A: SQLTable, SQLWritableTable {
       }
       """,
     message: "@Column can only be used inside a @Schema struct",
@@ -828,9 +1208,35 @@ private let invalidCases: [InvalidMacroCase] = [
           static func `as`(_ alias: String) -> Aliased {
               Aliased(sqlAlias: alias)
           }
+
+          struct Values: SQLColumnValues {
+              var _assignments: [ColumnAssignment] = []
+              init() {
+              }
+              @available(*, unavailable, message: "'v' is a column of type Int")
+              static func v<T>(_ value: T) -> Values {
+                  Values()
+              }
+              @available(*, unavailable, message: "'v' is a column of type Int")
+              func v<T>(_ value: T) -> Values {
+                  Values()
+              }
+              static func v(_ value: Int) -> Values {
+                  Values().v(value)
+              }
+              func v(_ value: Int) -> Values {
+                  _setting(A.v.set(value))
+              }
+              static func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                  Values().v(value)
+              }
+              func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                  _setting(A.v.set(value))
+              }
+          }
       }
 
-      extension A: SQLTable {
+      extension A: SQLTable, SQLWritableTable {
       }
       """,
     message: "@Column can only be applied to a stored property",
@@ -866,9 +1272,35 @@ private let invalidCases: [InvalidMacroCase] = [
           static func `as`(_ alias: String) -> Aliased {
               Aliased(sqlAlias: alias)
           }
+
+          struct Values: SQLColumnValues {
+              var _assignments: [ColumnAssignment] = []
+              init() {
+              }
+              @available(*, unavailable, message: "'v' is a column of type Int")
+              static func v<T>(_ value: T) -> Values {
+                  Values()
+              }
+              @available(*, unavailable, message: "'v' is a column of type Int")
+              func v<T>(_ value: T) -> Values {
+                  Values()
+              }
+              static func v(_ value: Int) -> Values {
+                  Values().v(value)
+              }
+              func v(_ value: Int) -> Values {
+                  _setting(A.v.set(value))
+              }
+              static func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                  Values().v(value)
+              }
+              func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                  _setting(A.v.set(value))
+              }
+          }
       }
 
-      extension A: SQLTable {
+      extension A: SQLTable, SQLWritableTable {
       }
       """,
     message: "@Column cannot be applied to a static property",
@@ -908,9 +1340,35 @@ private let invalidCases: [InvalidMacroCase] = [
           static func `as`(_ alias: String) -> Aliased {
               Aliased(sqlAlias: alias)
           }
+
+          struct Values: SQLColumnValues {
+              var _assignments: [ColumnAssignment] = []
+              init() {
+              }
+              @available(*, unavailable, message: "'v' is a column of type Int")
+              static func v<T>(_ value: T) -> Values {
+                  Values()
+              }
+              @available(*, unavailable, message: "'v' is a column of type Int")
+              func v<T>(_ value: T) -> Values {
+                  Values()
+              }
+              static func v(_ value: Int) -> Values {
+                  Values().v(value)
+              }
+              func v(_ value: Int) -> Values {
+                  _setting(A.v.set(value))
+              }
+              static func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                  Values().v(value)
+              }
+              func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                  _setting(A.v.set(value))
+              }
+          }
       }
 
-      extension A: SQLTable {
+      extension A: SQLTable, SQLWritableTable {
       }
       """,
     message: "@Column cannot be applied to a computed property",
@@ -946,9 +1404,35 @@ private let invalidCases: [InvalidMacroCase] = [
           static func `as`(_ alias: String) -> Aliased {
               Aliased(sqlAlias: alias)
           }
+
+          struct Values: SQLColumnValues {
+              var _assignments: [ColumnAssignment] = []
+              init() {
+              }
+              @available(*, unavailable, message: "'v' is a column of type Int")
+              static func v<T>(_ value: T) -> Values {
+                  Values()
+              }
+              @available(*, unavailable, message: "'v' is a column of type Int")
+              func v<T>(_ value: T) -> Values {
+                  Values()
+              }
+              static func v(_ value: Int) -> Values {
+                  Values().v(value)
+              }
+              func v(_ value: Int) -> Values {
+                  _setting(A.v.set(value))
+              }
+              static func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                  Values().v(value)
+              }
+              func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                  _setting(A.v.set(value))
+              }
+          }
       }
 
-      extension A: SQLTable {
+      extension A: SQLTable, SQLWritableTable {
       }
       """,
     message: "@Column requires a single named property",

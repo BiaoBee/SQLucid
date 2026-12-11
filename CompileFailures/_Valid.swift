@@ -25,37 +25,40 @@ func valid() {
   _ = age.isIn([id])
   _ = !active || active
   _ = name.coalesce(with: name.upper()).coalesce(with: "x")
-  _ = table.delete(where: age < 1)
-  _ = table.delete()
-  _ = table.update(where: active) { age.set(name.length()) }
+  _ = User.delete(where: User.id < 1)
+  _ = User.delete()
   let maybe: String? = nil
-  _ = table.update(mode: .orIgnore) {
-    email.set(nil)
-    parentId.set(age.max())
+  _ = User.update(where: User.active) {
+    .id(User.name.length())
+    .email(User.name)
+    .flag(User.active)
+    if let maybe {
+      .name(maybe)
+    }
   }
-  _ = table.update(where: active) {
-    email.set(name)
-    if let maybe { name.set(maybe) }
-  }
+  _ = User.update(mode: .orIgnore) { .email(nil) }
   _ = Query {
     SELECT(*)
     FROM(User.self)
     WHERE { email == nil && email != "x" && email.isNot(name) && parentId > 1 }
   }
   _ = age == parentId && parentId == age && parentId.isIn([1]) && email.like("a%")
-  _ = User.schema.insert(mode: .orIgnore) {
-    User.id.set(1)
-    User.name.set("Ada")
-    User.email.set(maybe)
-    if let maybe { User.flag.set(maybe.isEmpty) }
+  _ = User.insert(mode: .orIgnore) {
+    .id(1)
+    .name("Ada")
+    .email(maybe)
+    if let maybe {
+      .flag(maybe.isEmpty)
+    }
   }
-  .onConflictUpdate(columns: [User.id]) { User.name.set(User.name.excluded) }
-  _ = User.schema.insert([(1, "Ada"), (2, "Bob")]) { user in
-    User.id.set(user.0)
-    User.name.set(user.1)
-    User.email.set(nil)
+  .onConflictUpdate(columns: [User.id]) { .name(User.name.excluded) }
+  _ = User.insert([(1, "Ada"), (2, "Bob")]) { user in
+    .id(user.0)
+    .name(user.1)
+    .email(nil)
   }
-  _ = SQLRenderer().render(.insert(User.schema.insertDefaultValues()))
+  _ = User.insert { .id(1).name("Ada") }
+  _ = SQLRenderer().render(.insert(User.insertDefaultValues()))
   let total: SQLExpression<Int> = age.sum().coalesce(with: 0)
   let lowered: SQLExpression<String> = email.lower().coalesce(with: name)
   _ = (total, lowered)

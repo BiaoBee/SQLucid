@@ -1,11 +1,11 @@
-// An insert can't set a NOT NULL column from an optional.
-// expected-error: value of optional type 'String?' must be unwrapped
+// An insert can't set a NOT NULL column from an optional: the column names its type.
+// expected-error: 'name' is a column of type String
 
 import SQL
 
 func failure(name: String?) {
-  _ = User.schema.insert {
-    User.id.set(1)
-    User.name.set(name)
+  _ = User.insert {
+    .id(1)
+    .name(name)
   }
 }

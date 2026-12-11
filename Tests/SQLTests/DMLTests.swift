@@ -8,6 +8,14 @@ private struct Note {
   @Column let body: String
 }
 
+/// Columns named like the write entry points, `User.insert`, `update` and `delete`.
+@Schema(name: "odd")
+private struct Odd {
+  @Column(.primaryKey) let id: Int
+  @Column let delete: Bool
+  @Column let update: String?
+}
+
 @Suite("DML (SQLite)")
 struct DMLTests {
   private let id = Column<Int>(name: "id")
@@ -81,18 +89,18 @@ struct DMLTests {
 
   @Test("Macro columns render unqualified in INSERT and SET")
   func testMacroColumnsInInsert() async throws {
-    let insert = Note.schema.insert {
-      Note.id.set(1)
-      Note.body.set("x")
+    let insert = Note.insert {
+      .id(1)
+        .body("x")
     }
-    .onConflictUpdate(columns: [Note.id]) { Note.body.set(Note.body.excluded) }
+    .onConflictUpdate(columns: [Note.id]) { .body(Note.body.excluded) }
 
     #expect(
       SQLRenderer().render(insert)
         == "INSERT INTO \"notes\" (\"id\", \"body\") VALUES (1, 'x') ON CONFLICT (\"id\") DO UPDATE SET \"body\" = excluded.\"body\""
     )
     #expect(
-      SQLRenderer().render(Note.schema.update { Note.body.set("y") })
+      SQLRenderer().render(Note.update { .body("y") })
         == "UPDATE \"notes\" SET \"body\" = 'y'")
   }
 
@@ -269,9 +277,9 @@ struct DMLTests {
 
   @Test("Conflict targets are typed columns, rendered unqualified")
   func testConflictTarget() async throws {
-    let insert = Note.schema.insert {
-      Note.id.set(1)
-      Note.body.set("x")
+    let insert = Note.insert {
+      .id(1)
+        .body("x")
     }
 
     #expect(
@@ -303,5 +311,20 @@ struct DMLTests {
       SQLRenderer().render(
         table.insert([Double.infinity, -.infinity]) { score.set($0) })
         == "INSERT INTO \"t\" (\"score\") VALUES (9e999), (-9e999)")
+  }
+
+  @Test("Columns named delete and update don't hide the write entry points")
+  func testColumnsNamedLikeEntryPoints() async throws {
+    let renderer = SQLRenderer()
+
+    #expect(
+      renderer.render(Odd.insert { .id(1).delete(true).update(nil) })
+        == "INSERT INTO \"odd\" (\"id\", \"delete\", \"update\") VALUES (1, TRUE, NULL)")
+    #expect(
+      renderer.render(Odd.update(where: Odd.delete == true) { .update("x") })
+        == "UPDATE \"odd\" SET \"update\" = 'x' WHERE (\"odd\".\"delete\" = TRUE)")
+    #expect(
+      renderer.render(Odd.delete(where: Odd.delete == true))
+        == "DELETE FROM \"odd\" WHERE (\"odd\".\"delete\" = TRUE)")
   }
 }

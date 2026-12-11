@@ -114,20 +114,20 @@
       try database.run(renderer.renderCreateTable(Sample.schema))
       try database.run(
         renderer.render(
-          Sample.schema.insert([
+          Sample.insert([
             Sample(id: 1, n: 4, m: 5, x: 4.5, label: "A", alt: "B", delta: -3),
             Sample(id: 2, n: 5, m: 5, x: 5, label: "B", alt: "B", delta: 0),
             Sample(id: 3, n: 6, m: 5, x: 5.5, label: "C", alt: "B", delta: 3),
             Sample(id: 4, n: nil, m: 5, x: nil, label: nil, alt: nil, delta: nil),
             Sample(id: 5, n: nil, m: 5, x: nil, label: nil, alt: "B", delta: nil),
           ]) { sample in
-            Sample.id.set(sample.id)
-            Sample.n.set(sample.n)
-            Sample.m.set(sample.m)
-            Sample.x.set(sample.x)
-            Sample.label.set(sample.label)
-            Sample.alt.set(sample.alt)
-            Sample.delta.set(sample.delta)
+            .id(sample.id)
+              .n(sample.n)
+              .m(sample.m)
+              .x(sample.x)
+              .label(sample.label)
+              .alt(sample.alt)
+              .delta(sample.delta)
           }
         )
       )
@@ -135,8 +135,8 @@
     }
 
     /// An insert of NULL into the NOT NULL `email`, which only the untyped initializer can write.
-    private func nullEmail(id: Int, mode: InsertMode = .insert) -> InsertStatement {
-      InsertStatement(
+    private func nullEmail(id: Int, mode: InsertMode = .insert) -> InsertStatement<Void> {
+      InsertStatement<Void>(
         table: User.schema, columns: ["id", "email"], rows: [[.integer(id), .null]], mode: mode)
     }
 
@@ -145,10 +145,10 @@
       try database.run(renderer.renderCreateTable(User.schema))
       try database.run(
         renderer.render(
-          User.schema.insert([(1, "a@example.com", 30), (2, "b@example.com", 17)]) { user in
-            User.id.set(user.0)
-            User.email.set(user.1)
-            User.age.set(user.2)
+          User.insert([(1, "a@example.com", 30), (2, "b@example.com", 17)]) { user in
+            .id(user.0)
+              .email(user.1)
+              .age(user.2)
           }
         )
       )
@@ -171,9 +171,9 @@
       #expect(throws: SQLiteError.self) {
         try database.run(
           renderer.render(
-            User.schema.insert {
-              User.id.set(3)
-              User.email.set("a@example.com")
+            User.insert {
+              .id(3)
+                .email("a@example.com")
             }
           )
         )
@@ -186,9 +186,9 @@
       try database.run(renderer.renderCreateTable(Membership.schema))
 
       let insert = renderer.render(
-        Membership.schema.insert {
-          Membership.userId.set(1)
-          Membership.role.set("admin")
+        Membership.insert {
+          .userId(1)
+            .role("admin")
         })
       try database.run(insert)
 
@@ -203,9 +203,9 @@
       try database.run(renderer.renderCreateTable(Reserved.schema))
       try database.run(
         renderer.render(
-          Reserved.schema.insert {
-            Reserved.order.set(1)
-            Reserved.default.set("x")
+          Reserved.insert {
+            .order(1)
+              .default("x")
           }))
 
       let query = Reserved.schema.select([Reserved.order, Reserved.default])
@@ -249,13 +249,13 @@
 
       try database.run(
         renderer.render(
-          User.schema.update(where: User.age >= 30) { User.name.set("Adult") }))
+          User.update(where: User.age >= 30) { .name("Adult") }))
       #expect(try database.run("SELECT name FROM users WHERE id = 1") == [["Adult"]])
       #expect(try database.run("SELECT name FROM users WHERE id = 2") == [["Anonymous"]])
 
-      let conflicting = User.schema.insert {
-        User.id.set(1)
-        User.email.set("new@example.com")
+      let conflicting = User.insert {
+        .id(1)
+          .email("new@example.com")
       }
 
       try database.run(renderer.render(conflicting.onConflictDoNothing(columns: [User.id])))
@@ -264,12 +264,12 @@
       try database.run(
         renderer.render(
           conflicting.onConflictUpdate(columns: [User.id]) {
-            User.email.set(User.email.excluded)
+            .email(User.email.excluded)
           }))
       #expect(try database.run("SELECT email FROM users WHERE id = 1") == [["new@example.com"]])
 
       // Ages are 30 and 17, so both conditions sit on their boundary.
-      try database.run(renderer.render(User.schema.delete(where: User.age <= 17)))
+      try database.run(renderer.render(User.delete(where: User.age <= 17)))
       #expect(try database.run("SELECT id FROM users") == [["1"]])
     }
 
@@ -282,11 +282,11 @@
       ]
       try database.run(
         renderer.render(
-          User.schema.insert(users) { user in
-            User.id.set(user.0)
-            User.email.set(user.1)
-            User.age.set(user.2)
-            User.notes.set(user.3)
+          User.insert(users) { user in
+            .id(user.0)
+              .email(user.1)
+              .age(user.2)
+              .notes(user.3)
           }
         )
       )
@@ -329,16 +329,16 @@
 
       try database.run(
         renderer.render(
-          User.schema.update(where: User.id == 1) { User.notes.set(note) }))
+          User.update(where: User.id == 1) { .notes(note) }))
       #expect(try database.run("SELECT notes FROM users WHERE id = 1") == [["hello"]])
 
       try database.run(
         renderer.render(
-          User.schema.update(where: User.id == 1) { User.notes.set(missing) }))
+          User.update(where: User.id == 1) { .notes(missing) }))
       #expect(try database.run("SELECT notes FROM users WHERE id = 1") == [[nil]])
 
       try database.run(
-        renderer.render(User.schema.update(where: User.id == 2) { User.age.set(nil) }))
+        renderer.render(User.update(where: User.id == 2) { .age(nil) }))
       #expect(try database.run("SELECT age FROM users WHERE id = 2") == [[nil]])
     }
 
@@ -347,16 +347,16 @@
       let database = try makeDatabaseWithUsers()
       try database.run(
         renderer.render(
-          User.schema.update(where: User.id == 1) { User.notes.set("old") }))
+          User.update(where: User.id == 1) { .notes("old") }))
 
       try database.run(
         renderer.render(
-          User.schema
+          User
             .insert {
-              User.id.set(1)
-              User.email.set("z@example.com")
+              .id(1)
+                .email("z@example.com")
             }
-            .onConflictUpdate(columns: [User.id]) { User.notes.set(nil) }
+            .onConflictUpdate(columns: [User.id]) { .notes(nil) }
         )
       )
 
@@ -370,9 +370,9 @@
 
       try database.run(
         renderer.render(
-          Post.schema.insert(["a", "b"]) { title in
-            Post.userId.set(1)
-            Post.title.set(title)
+          Post.insert(["a", "b"]) { title in
+            .userId(1)
+              .title(title)
           }))
 
       #expect(
@@ -402,7 +402,7 @@
       try database.run("BEGIN")
       try database.run(
         renderer.render(
-          User.schema.update(where: User.id == 1) { User.notes.set("kept") }))
+          User.update(where: User.id == 1) { .notes("kept") }))
       #expect(throws: SQLiteError.self) {
         try database.run(
           renderer.render(
@@ -434,7 +434,7 @@
 
       try database.run(
         renderer.render(
-          InsertStatement(
+          InsertStatement<Void>(
             table: User.schema, columns: ["id", "email", "name"],
             rows: [[.integer(9), .text("c@example.com"), .null]], mode: .orReplace)))
       #expect(try database.run("SELECT name FROM users WHERE id = 9") == [["Anonymous"]])
@@ -508,17 +508,17 @@
       // Row 3's age equals its id, and sits on the lower bound of [id, LENGTH(email)].
       try database.run(
         renderer.render(
-          User.schema.insert {
-            User.id.set(3)
-            User.email.set("c@example.com")
-            User.age.set(3)
+          User.insert {
+            .id(3)
+              .email("c@example.com")
+              .age(3)
           }))
       try database.run(
         renderer.render(
-          User.schema.update(where: User.id == 1) { User.notes.set("a%") }))
+          User.update(where: User.id == 1) { .notes("a%") }))
       try database.run(
         renderer.render(
-          User.schema.update(where: User.id == 2) { User.notes.set("z%") }))
+          User.update(where: User.id == 2) { .notes("z%") }))
 
       func ids(_ predicate: SQLExpression<Bool>) throws -> [[String?]] {
         try database.run(renderer.render(User.schema.select([User.id]).where(predicate)))
@@ -675,7 +675,7 @@
     @Test("Aggregates of no rows are NULL, and a non-optional fallback replaces it")
     func testEmptyAggregates() throws {
       let database = try makeDatabaseWithSamples()
-      try database.run(renderer.render(Sample.schema.delete()))
+      try database.run(renderer.render(Sample.delete()))
 
       func value(_ item: some Selectable) throws -> String? {
         try database.run(renderer.render(Sample.schema.select([item])))[0][0]
@@ -696,10 +696,10 @@
       try database.run(renderer.renderCreateTable(Tag.schema))
       try database.run(
         renderer.render(
-          Tag.schema.insert([Tag(ownerId: 2, label: "b"), Tag(ownerId: nil, label: "none")]) {
+          Tag.insert([Tag(ownerId: 2, label: "b"), Tag(ownerId: nil, label: "none")]) {
             tag in
-            Tag.ownerId.set(tag.ownerId)
-            Tag.label.set(tag.label)
+            .ownerId(tag.ownerId)
+              .label(tag.label)
           }))
 
       for condition in [User.id == Tag.ownerId, Tag.ownerId == User.id] {
@@ -786,10 +786,10 @@
       try database.run(renderer.renderCreateTable(Post.schema))
       try database.run(
         renderer.render(
-          Post.schema.insert {
-            Post.id.set(9)
-            Post.userId.set(2)
-            Post.title.set("Hi")
+          Post.insert {
+            .id(9)
+              .userId(2)
+              .title("Hi")
           }))
 
       let user = User.as("u")
@@ -809,10 +809,10 @@
       try database.run(renderer.renderCreateTable(Post.schema))
       try database.run(
         renderer.render(
-          Post.schema.insert {
-            Post.id.set(9)
-            Post.userId.set(2)
-            Post.title.set("Hi")
+          Post.insert {
+            .id(9)
+              .userId(2)
+              .title("Hi")
           }))
 
       let user = User.as("u")
@@ -835,14 +835,14 @@
       try database.run(renderer.renderCreateTable(Employee.schema))
       try database.run(
         renderer.render(
-          Employee.schema.insert([
+          Employee.insert([
             Employee(id: 1, name: "Ada", managerId: nil),
             Employee(id: 2, name: "Bob", managerId: 1),
             Employee(id: 3, name: "Cy", managerId: 1),
           ]) { employee in
-            Employee.id.set(employee.id)
-            Employee.name.set(employee.name)
-            Employee.managerId.set(employee.managerId)
+            .id(employee.id)
+              .name(employee.name)
+              .managerId(employee.managerId)
           }))
 
       let manager = Employee.as("m")
@@ -895,10 +895,10 @@
       try database.run(renderer.renderCreateTable(Post.schema))
       try database.run(
         renderer.render(
-          Post.schema.insert([(1, "Swift"), (2, "SQL")]) { post in
-            Post.id.set(post.0)
-            Post.userId.set(post.0)
-            Post.title.set(post.1)
+          Post.insert([(1, "Swift"), (2, "SQL")]) { post in
+            .id(post.0)
+              .userId(post.0)
+              .title(post.1)
           }))
       try database.run("UPDATE users SET notes = 'n' WHERE id = 1")
 

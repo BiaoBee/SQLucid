@@ -1,8 +1,8 @@
 // An update value takes its column's type.
-// expected-error: cannot convert value of type 'String'
+// expected-error: 'id' is a column of type Int
 
 import SQL
 
 func failure() {
-  _ = table.update(where: active) { age.set("x") }
+  _ = User.update(where: User.id == 1) { .id("x") }
 }

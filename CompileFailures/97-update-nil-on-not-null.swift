@@ -4,5 +4,5 @@
 import SQL
 
 func failure() {
-  _ = User.schema.update(where: User.id == 1) { User.name.set(nil) }
+  _ = User.update(where: User.id == 1) { .name(nil) }
 }

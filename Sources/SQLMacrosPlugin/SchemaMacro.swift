@@ -87,7 +87,62 @@ public struct SchemaMacro: MemberMacro {
         "\(accessPrefix)static func `as`(_ alias: String) -> Aliased { Aliased(sqlAlias: alias) }"
     )
 
-    return columnMembers + [schemaMember, aliasedMember, asMember]
+    // One method per column, both static and instance, so a block's first line can start with a
+    // dot, `.id(1)`, and each next line continues the chain: `.name("Ada")`. Each takes a value,
+    // or a column or expression of the column's type, and an optional column also takes a
+    // non-optional column or expression.
+    let typeName = structDecl.name.text
+    let valuesMethods = columns.map { column -> String in
+      let columnType = column.isOptional ? "\(column.type)?" : column.type
+      let name = column.propertyName
+      var operandTypes = [columnType]
+      if column.isOptional {
+        operandTypes.append(column.type)
+      }
+      let operandMethods = operandTypes.map { operandType in
+        """
+            \(accessPrefix)static func \(name)<E: SQLOperand>(_ value: E) -> Values where E.Value == \(operandType) {
+                Values().\(name)(value)
+            }
+            \(accessPrefix)func \(name)<E: SQLOperand>(_ value: E) -> Values where E.Value == \(operandType) {
+                _setting(\(typeName).\(name).set(value))
+            }
+        """
+      }.joined(separator: "\n")
+      // Without these, a wrong value on a block's first line reports that the instance method
+      // can't be used on the type, which names neither the column nor its type.
+      let unescapedName = name.replacingOccurrences(of: "`", with: "")
+      let mismatch = swiftStringLiteral("'\(unescapedName)' is a column of type \(columnType)")
+      return """
+            @available(*, unavailable, message: \(mismatch))
+            \(accessPrefix)static func \(name)<T>(_ value: T) -> Values {
+                Values()
+            }
+            @available(*, unavailable, message: \(mismatch))
+            \(accessPrefix)func \(name)<T>(_ value: T) -> Values {
+                Values()
+            }
+            \(accessPrefix)static func \(name)(_ value: \(columnType)) -> Values {
+                Values().\(name)(value)
+            }
+            \(accessPrefix)func \(name)(_ value: \(columnType)) -> Values {
+                _setting(\(typeName).\(name).set(value))
+            }
+        \(operandMethods)
+        """
+    }.joined(separator: "\n")
+
+    let valuesMember = DeclSyntax(
+      stringLiteral: """
+        \(accessPrefix)struct Values: SQLColumnValues {
+            \(accessPrefix)var _assignments: [ColumnAssignment] = []
+            \(accessPrefix)init() {}
+        \(valuesMethods)
+        }
+        """
+    )
+
+    return columnMembers + [schemaMember, aliasedMember, asMember, valuesMember]
   }
 
   public static func expansion(
@@ -141,7 +196,9 @@ public struct SchemaMacro: MemberMacro {
   }
 }
 
-/// Adds the `SQLTable` conformance. The member expansion reports invalid input, so this adds
+/// Adds the `SQLTable` and `SQLWritableTable` conformances. Both are named, although the second
+/// implies the first: from another file, the compiler doesn't see a conformance that a macro's
+/// extension only implies, and `FROM(User.self)` fails to compile. The member expansion reports invalid input, so this adds
 /// nothing then: a conformance without the generated `schema` would only add a second error.
 extension SchemaMacro: ExtensionMacro {
   public static func expansion(

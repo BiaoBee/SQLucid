@@ -4,5 +4,5 @@
 import SQL
 
 func failure() {
-  _ = table.update(where: active) {}
+  _ = User.update(where: User.id == 1) {}
 }

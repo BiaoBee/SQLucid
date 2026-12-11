@@ -5,7 +5,7 @@ import SwiftSyntaxMacrosGenericTestSupport
 import Testing
 
 private let macroSpecs: [String: MacroSpec] = [
-  "Schema": MacroSpec(type: SchemaMacro.self, conformances: ["SQLTable"]),
+  "Schema": MacroSpec(type: SchemaMacro.self, conformances: ["SQLTable", "SQLWritableTable"]),
   "Column": MacroSpec(type: ColumnMacro.self),
 ]
 

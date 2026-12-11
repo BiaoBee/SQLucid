@@ -1,11 +1,11 @@
 // Each row's values take their columns' types.
-// expected-error: cannot convert value of type 'Int'
+// expected-error: 'name' is a column of type String
 
 import SQL
 
 func failure() {
-  _ = User.schema.insert([1, 2]) { value in
-    User.id.set(value)
-    User.name.set(value)
+  _ = User.insert([1, 2]) { value in
+    .id(value)
+    .name(value)
   }
 }
