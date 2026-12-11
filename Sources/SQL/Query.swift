@@ -45,6 +45,8 @@ struct JoinClause: Sendable {
   let on: Expression
 }
 
+/// A `SELECT` query, written like SQL with `Query { SELECT … FROM … WHERE … }`. Render it with
+/// `SQLRenderer.render(_:)`.
 public struct Query: Sendable {
   let from: TableSource
   let selectedItems: [Expression]

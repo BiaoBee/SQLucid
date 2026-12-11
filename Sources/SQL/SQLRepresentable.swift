@@ -7,6 +7,7 @@
 
 import Foundation
 
+/// The kind of value a column stores, which decides its SQLite type in `CREATE TABLE`.
 public enum SQLType: Sendable {
   case integer
   case double
@@ -17,7 +18,7 @@ public enum SQLType: Sendable {
 }
 
 extension SQLType {
-  public var sqliteTypeName: String {
+  var sqliteTypeName: String {
     switch self {
     case .integer: "INTEGER"
     case .double: "REAL"
@@ -29,6 +30,16 @@ extension SQLType {
   }
 }
 
+/// A Swift type that can be stored in a column. `Int`, `Double`, `String`, `Bool`, `Date`, `Data`
+/// and their optionals conform. A custom type conforms by naming how it is stored:
+///
+/// ```swift
+/// enum Role: String, SQLRepresentable, Sendable {
+///   case admin, member
+///   static let sqlType: SQLType = .text
+///   static func sqlValue(_ value: Role) -> SQLValue { .text(value.rawValue) }
+/// }
+/// ```
 public protocol SQLRepresentable {
   /// The type without its optional: `Int` for both `Int` and `Int?`. Comparisons, ranges and
   /// lists use it, so a `NULL` can only be written where it means something, and aggregates use

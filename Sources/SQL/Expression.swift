@@ -7,6 +7,7 @@
 
 import Foundation
 
+/// A value as SQL stores it. A custom `SQLRepresentable` type converts itself to one.
 public enum SQLValue: Sendable, Equatable {
   case integer(Int)
   case double(Double)
@@ -100,7 +101,8 @@ struct SQLFunctionCall: Sendable, Equatable {
 indirect enum Expression: Sendable, Equatable {
   case column(String)
   case qualifiedColumn(ColumnReference)
-  case excludedColumn(String)
+  /// A column of the row an upsert tried to insert. Its table is kept only to check it.
+  case excludedColumn(ColumnReference)
   case literal(SQLValue)
   case functionCall(SQLFunctionCall)
   case comparison(ComparisonOperator, Expression, Expression)

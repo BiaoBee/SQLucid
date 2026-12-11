@@ -1,0 +1,119 @@
+//
+//  TypedWriteTests.swift
+//  SQL
+//
+
+import Foundation
+import SQL
+import Testing
+
+// Writes through the public, typed entry points only: no `@testable`. The control flow of the
+// leading-dot blocks, every conflict mode, and statements rendered through `DMLStatement`.
+
+@Schema(name: "items")
+private struct Item {
+  @Column(.primaryKey) let id: Int
+  @Column let name: String
+  @Column let note: String?
+  @Column let flag: Bool
+}
+
+private enum Kind {
+  case plain
+  case flagged
+  case noted(String)
+}
+
+@Suite("Typed writes")
+struct TypedWriteTests {
+  private let renderer = SQLRenderer()
+
+  private func insert(note: String?, flagged: Bool, kind: Kind) -> InsertStatement<Item> {
+    Item.insert {
+      .id(1)
+      if let note {
+        .note(note)
+      }
+      if flagged {
+        .flag(true)
+      } else {
+        .flag(false)
+      }
+      switch kind {
+      case .plain:
+        .name("plain")
+      case .flagged:
+        .name("flagged")
+      case .noted(let text):
+        .name(text)
+      }
+    }
+  }
+
+  @Test("if, if/else and switch keep the lines of the branch taken")
+  func testControlFlow() {
+    #expect(
+      renderer.render(insert(note: "n", flagged: true, kind: .plain))
+        == #"INSERT INTO "items" ("id", "note", "flag", "name") VALUES (1, 'n', TRUE, 'plain')"#)
+    #expect(
+      renderer.render(insert(note: nil, flagged: false, kind: .flagged))
+        == #"INSERT INTO "items" ("id", "flag", "name") VALUES (1, FALSE, 'flagged')"#)
+    #expect(
+      renderer.render(insert(note: nil, flagged: true, kind: .noted("x")))
+        == #"INSERT INTO "items" ("id", "flag", "name") VALUES (1, TRUE, 'x')"#)
+  }
+
+  @Test("A line inside if #available is kept")
+  func testAvailability() {
+    let statement = Item.update(where: Item.id == 1) {
+      .flag(true)
+      if #available(macOS 10.15, iOS 13, *) {
+        .name("new")
+      }
+    }
+
+    #expect(
+      renderer.render(statement)
+        == #"UPDATE "items" SET "flag" = TRUE, "name" = 'new' WHERE ("items"."id" = 1)"#)
+  }
+
+  @Test("Every typed write keeps its conflict mode")
+  func testModes() {
+    #expect(
+      renderer.render(Item.insert(mode: .orReplace) { .id(1) })
+        == #"INSERT OR REPLACE INTO "items" ("id") VALUES (1)"#)
+    #expect(
+      renderer.render(Item.insert([1, 2], mode: .orIgnore) { .id($0) })
+        == #"INSERT OR IGNORE INTO "items" ("id") VALUES (1), (2)"#)
+    #expect(
+      renderer.render(Item.insertDefaultValues(mode: .orIgnore))
+        == #"INSERT OR IGNORE INTO "items" DEFAULT VALUES"#)
+    #expect(
+      renderer.render(Item.update(mode: .orFail) { .flag(true) })
+        == #"UPDATE OR FAIL "items" SET "flag" = TRUE"#)
+    #expect(
+      renderer.render(Item.update(where: Item.id == 1, mode: .orRollback) { .flag(true) })
+        == #"UPDATE OR ROLLBACK "items" SET "flag" = TRUE WHERE ("items"."id" = 1)"#)
+  }
+
+  @Test("A statement renders the same through DMLStatement")
+  func testThroughDMLStatement() {
+    let upsert = Item.insert(mode: .orIgnore) { .id(1).name("a") }
+      .onConflictUpdate(columns: [Item.id]) { .name(Item.name.excluded) }
+    let skip = Item.insert { .id(1) }.onConflictDoNothing(columns: [Item.id])
+    let defaults = Item.insertDefaultValues(mode: .orReplace)
+    let update = Item.update(where: Item.id == 1, mode: .orAbort) { .flag(false) }
+    let delete = Item.delete(where: Item.id == 1)
+
+    #expect(
+      renderer.render(.insert(upsert))
+        == #"INSERT OR IGNORE INTO "items" ("id", "name") VALUES (1, 'a') ON CONFLICT ("id") DO UPDATE SET "name" = excluded."name""#
+    )
+    #expect(renderer.render(.insert(upsert)) == renderer.render(upsert))
+    #expect(renderer.render(.insert(skip)) == renderer.render(skip))
+    #expect(
+      renderer.render(.insert(defaults)) == #"INSERT OR REPLACE INTO "items" DEFAULT VALUES"#)
+    #expect(renderer.render(.update(update)) == renderer.render(update))
+    #expect(renderer.render(.delete(delete)) == renderer.render(delete))
+  }
+}

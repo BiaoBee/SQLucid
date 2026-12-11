@@ -437,6 +437,7 @@ public struct SQLStar: Sendable {
   public static func * (lhs: SQLStar, rhs: SQLStar) -> SQLStar { lhs }
 }
 
+/// `COUNT(*)`, the number of rows. `column.count()` counts the rows where a column isn't `NULL`.
 public func COUNT(_ star: (SQLStar, SQLStar) -> SQLStar) -> SQLExpression<Int> {
   SQLExpression(.functionCall(SQLFunctionCall(name: .count, arguments: [.star])))
 }

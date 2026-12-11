@@ -1,0 +1,125 @@
+//
+//  ReadmeTests.swift
+//  SQL
+//
+
+import Foundation
+import SQL
+import Testing
+
+// The README's examples, with the models it declares, rendering the SQL it shows. Like the
+// public API tests, this file has no `@testable`. If a test here changes, update README.md too.
+
+@Suite("README examples")
+struct ReadmeTests {
+  @Schema(name: "users", ifNotExists: true)
+  struct User {
+    @Column(.primaryKey) let id: Int
+    @Column(.unique) let email: String
+    @Column(default: "Anonymous") let name: String
+    @Column let age: Int?
+    @Column(default: true) let active: Bool
+    @Column let notes: String?
+
+    let transientLabel: String
+  }
+
+  @Schema(name: "posts")
+  struct Post {
+    @Column(.primaryKey) let id: Int
+    @Column(name: "user_id") let userId: Int
+    @Column let title: String
+  }
+
+  @Schema(name: "employees")
+  struct Employee {
+    @Column(.primaryKey) let id: Int
+    @Column let name: String
+    @Column(name: "manager_id") let managerId: Int?
+  }
+
+  private let renderer = SQLRenderer()
+
+  @Test("Building Queries")
+  func testQuery() {
+    let query = Query {
+      SELECT {
+        User.id
+        User.name
+      }
+      FROM(User.self)
+      WHERE {
+        User.active == true
+        User.name.like("%Swift%")
+      }
+    }
+
+    #expect(
+      renderer.render(query)
+        == #"SELECT "users"."id", "users"."name" FROM "users" WHERE (("users"."active" = TRUE) AND ("users"."name" LIKE '%Swift%'))"#
+    )
+  }
+
+  @Test("Conditions: OR inside WHERE")
+  func testOr() {
+    let query = Query {
+      SELECT(*)
+      FROM(User.self)
+      WHERE {
+        User.active == true
+        OR {
+          User.notes == nil
+          User.email.like("%@example.com")
+        }
+      }
+    }
+
+    #expect(
+      renderer.render(query).hasSuffix(
+        #"WHERE (("users"."active" = TRUE) AND (("users"."notes" IS NULL) OR ("users"."email" LIKE '%@example.com')))"#
+      )
+    )
+  }
+
+  @Test("Joins and aliases: a join")
+  func testJoin() {
+    let query = Query {
+      SELECT {
+        User.name
+        Post.title
+      }
+      FROM(User.self)
+      JOIN(Post.self) { User.id == Post.userId }
+      WHERE { Post.title.like("%Swift%") }
+    }
+
+    #expect(
+      renderer.render(query)
+        == #"SELECT "users"."name", "posts"."title" FROM "users" INNER JOIN "posts" ON ("users"."id" = "posts"."user_id") WHERE ("posts"."title" LIKE '%Swift%')"#
+    )
+  }
+
+  @Test("Joins and aliases: a self-join")
+  func testSelfJoin() {
+    let manager = Employee.as("m")
+
+    let query = Query {
+      SELECT {
+        Employee.name
+        manager.name
+      }
+      FROM(Employee.self)
+      LEFT_JOIN(manager) { Employee.managerId == manager.id }
+    }
+
+    #expect(
+      renderer.render(query)
+        == #"SELECT "employees"."name", "m"."name" FROM "employees" LEFT JOIN "employees" AS "m" ON ("employees"."manager_id" = "m"."id")"#
+    )
+  }
+
+  @Test("Rendering: a column or expression on its own")
+  func testExpression() {
+    #expect(renderer.render(User.name.upper()) == #"UPPER("users"."name")"#)
+  }
+}

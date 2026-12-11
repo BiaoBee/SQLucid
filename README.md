@@ -6,7 +6,7 @@ The project models SQL as Swift types instead of raw strings, with a macro-drive
 
 ## Status
 
-This repository is a work in progress and is not ready to be used yet. It can already build schemas, predicates, and SQLite DDL and DML statements, but the API, DSL, schema model, and renderer are still evolving.
+This repository is a work in progress and is not ready to be used yet. It can already build schemas, queries, and SQLite DDL and DML statements, but the API, DSL, schema model, and renderer are still evolving.
 
 ## Goals
 
@@ -21,10 +21,10 @@ This repository is a work in progress and is not ready to be used yet. It can al
 The repository currently includes:
 
 - Swift type to SQL type mapping through `SQLRepresentable`
-- Typed columns with `Column<T>`
-- Macro-driven schema generation with `@Schema` and `@Column`
-- Expression AST for predicates and SQL function calls
-- Query building for `SELECT`, `WHERE`, and `JOIN`
+- Macro-driven schema generation with `@Schema` and `@Column`, with typed columns as `Column<T>`
+- Typed expressions, `SQLExpression<Value>`, for conditions and SQL function calls
+- Queries written like SQL: `Query { SELECT … FROM … JOIN … WHERE … }`
+- Typed writes: `User.insert { .id(1) }`, `User.update(where:) { … }`, `User.delete(where:)` and upserts
 - SQLite rendering for:
   - `SELECT`
   - `CREATE TABLE`
@@ -39,29 +39,31 @@ The repository currently includes:
 
 ## Package Layout
 
-- [Sources/SQL](Sources/SQL): public DSL, AST, schema model, and SQLite renderer
+- [Sources/SQL](Sources/SQL): public DSL, the internal AST, schema model, and SQLite renderer
 - [Sources/SQLMacrosPlugin](Sources/SQLMacrosPlugin): macro expansion implementation
-- [Tests/SQLTests](Tests/SQLTests): API-style and rendering tests
+- [Tests/SQLTests](Tests/SQLTests): API, rendering, precondition and SQLite execution tests
+- [Tests/SQLMacrosPluginTests](Tests/SQLMacrosPluginTests): macro expansion tests
+- [CompileFailures](CompileFailures): code that must not compile, checked by [Scripts/check-compile-failures.sh](Scripts/check-compile-failures.sh)
 
 ## Core Ideas
 
 The package is layered around a small compiler-like pipeline:
 
 ```text
-Swift values and model types
+@Schema model types and SQLRepresentable values
     ↓
-SQLRepresentable
+Column<T> and SQLExpression<Value>
     ↓
-Column<T>
+Query { … }, insert / update / delete blocks, TableSchema
     ↓
-Expression / Query / DDL / DML AST
+AST (internal)
     ↓
 SQLRenderer
     ↓
 SQLite SQL string
 ```
 
-The important design rule is that the AST is the source of truth. SQL strings are a rendering target, not the primary representation.
+The important design rule is that the AST is the source of truth. SQL strings are a rendering target, not the primary representation. The AST is internal: code outside the package builds it only through the typed DSL, so it can't build a statement the types would reject.
 
 ## Defining Schema with Macros
 
@@ -94,9 +96,9 @@ User.as("u").email
 User.insert { .id(1) }
 ```
 
-A `@Column` property can't be named `schema`, `as`, `sqlAlias`, `_assignments` or `_setting`, since `@Schema` generates members with those names. A `private` struct gets `fileprivate` members; a `private` struct nested in another type isn't supported, so make it `fileprivate`.
+A `@Column` property can't be named `schema`, `as`, `sqlAlias`, `_assignments`, `_setting`, `Values` or `Aliased`, or have its struct's name, since `@Schema` generates members with those names. For the same reason the struct can't declare a nested type named `Values` or `Aliased`, and a column of your own type named `Values` must be written with its module, such as `MyApp.Values`. The macro reports each of these. A `private` struct gets `fileprivate` members; a `private` struct nested in another type isn't supported, so make it `fileprivate`.
 
-Only properties annotated with `@Column` are included in the generated schema.
+Only properties annotated with `@Column` are included in the generated schema. `@Schema(name:)` sets the table name; without it, the table is named after the type in lowercase, so `struct User` is `user`.
 
 ### `@Column` options
 
@@ -129,17 +131,13 @@ struct Membership {
 
 ## Building Expressions
 
-Expressions are modeled as an AST and later rendered to SQL.
+Columns and expressions are typed by the value they hold. Using the `User` above:
 
 ```swift
-let age = Column<Int>(name: "age")
-let active = Column<Bool>(name: "active")
-let name = Column<String>(name: "name")
-
-let predicate =
-    (age > 18)
-    && (active == true)
-    && name.like("%Swift%")
+let adults = User.age > 18                           // SQLExpression<Bool>
+let shout = User.name.upper()                        // SQLExpression<String>
+let total = User.age.sum().coalesce(with: 0)         // SQLExpression<Int>
+let predicate = (User.age > 18) && (User.active == true) && User.name.like("%Swift%")
 ```
 
 Supported expression building currently includes:
@@ -155,7 +153,7 @@ Supported expression building currently includes:
 - `LIKE` / `NOT LIKE`
 - common SQL function calls such as `LOWER`, `UPPER`, `LENGTH`, `ABS`, `COALESCE`, `COUNT`, `SUM`, `AVG`, `MIN`, and `MAX`, plus `COUNT(*)`
 
-Expressions carry their SQL result type as `SQLExpression<Value>`, so `name.upper() == 5` and `WHERE { name }` are compile errors. A result that can be `NULL` is optional: `age.sum()` is a `SQLExpression<Int?>`, because `SUM` of no rows is `NULL`, and `age.sum().coalesce(with: 0)` is a `SQLExpression<Int>`.
+Expressions carry their SQL result type as `SQLExpression<Value>`, so `User.name.upper() == 5` and `WHERE { User.name }` are compile errors. A result that can be `NULL` is optional: `User.age.sum()` is a `SQLExpression<Int?>`, because `SUM` of no rows is `NULL`, and `User.age.sum().coalesce(with: 0)` is a `SQLExpression<Int>`.
 
 ## Building Queries
 
@@ -288,7 +286,7 @@ A table written by hand, without `@Schema`, is queried by conforming a type to `
 
 ## DDL
 
-The package can render SQLite DDL from `TableSchema`.
+The package renders SQLite DDL from a `TableSchema`. `@Schema` generates one for each model, so `SQLRenderer().renderCreateTable(User.schema)` creates the `users` table above. A schema can also be written by hand:
 
 ```swift
 let users = TableSchema(
@@ -340,7 +338,15 @@ let insert = User.insert {
 }
 ```
 
-Lines that follow each other chain, as SwiftUI modifiers do, so a short insert fits on one line: `User.insert { .id(1).email("ada@example.com") }`.
+Lines that follow each other chain, as SwiftUI modifiers do, so a short insert fits on one line: `User.insert { .id(1).email("ada@example.com") }`. Any other line chains with the dot line after it too, so declare a value before the block rather than inside it:
+
+```swift
+let upper = name.uppercased()
+User.insert {
+    .id(1)
+    .name(upper)   // a `let upper = …` just above this line would read as `….name(upper)`
+}
+```
 
 To insert many rows in one statement, pass a sequence and set the columns from each element. Every row must set the same columns:
 
@@ -382,7 +388,7 @@ Setting a `NOT NULL` column to nil is a compile error. So is a value of the wron
 
 A `Double` that is infinite renders as `9e999` or `-9e999`, which SQLite reads as infinity. NaN stops, since SQLite would store it as `NULL`.
 
-Building an insert, update or upsert stops on mistakes SQLite would accept silently, or reject only when it runs the statement: a column set twice, a value that reads another table or alias, and `excluded` outside an upsert. So does a block with every line skipped by its `if`s, an insert of no rows, and a multi-row insert whose rows set different columns.
+Building an insert, update or upsert stops on mistakes SQLite would accept silently, or reject only when it runs the statement: a column set twice, a value that reads another table or alias, and `excluded` outside an upsert or through another table's column. So does a block with every line skipped by its `if`s, an insert of no rows, and a multi-row insert whose rows set different columns.
 
 ### Delete
 
@@ -391,6 +397,8 @@ let delete = User.delete(where: User.active == false)
 ```
 
 ### Upsert
+
+`onConflictDoNothing()` skips a row that conflicts, and `onConflictDoNothing(columns: [User.email])` names the conflict target. `onConflictUpdate` updates the existing row instead, with the same block as `update`:
 
 ```swift
 let upsert = User
@@ -412,9 +420,10 @@ let upsert = User
 let renderer = SQLRenderer()
 
 renderer.render(query)
-renderer.renderCreateTable(users)
+renderer.renderCreateTable(User.schema)
 renderer.render(.dropTable(name: "users", ifExists: true))
-renderer.render(.insert(insert))
+renderer.render(insert)            // or render(.insert(insert)), as a DMLStatement
+renderer.render(User.name.upper()) // a column or expression on its own: UPPER("users"."name")
 ```
 
 The current renderer is SQLite-focused:
@@ -425,12 +434,18 @@ The current renderer is SQLite-focused:
 
 ## Testing
 
-The project is backed by focused API-shape and SQL rendering tests in [Tests/SQLTests](Tests/SQLTests).
+The project is backed by focused API-shape and SQL rendering tests in [Tests/SQLTests](Tests/SQLTests), and macro expansion tests in [Tests/SQLMacrosPluginTests](Tests/SQLMacrosPluginTests). Exit tests check that building a statement stops, and with which message, on mistakes the types can't catch. Execution tests run the rendered SQL against SQLite.
 
 Run the suite with:
 
 ```bash
 swift test
+```
+
+Code that must not compile, such as a value of the wrong type or a clause out of order, lives in [CompileFailures](CompileFailures), since a test target can't contain it. Check it with:
+
+```bash
+Scripts/check-compile-failures.sh
 ```
 
 ## Current Limitations

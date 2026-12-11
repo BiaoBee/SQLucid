@@ -7,6 +7,7 @@
 
 import Foundation
 
+/// A column with its type erased, as a table's list of columns holds it.
 public protocol ColumnRepresentable: Selectable {
   var name: String { get }
   /// The table name or alias that qualifies the column in queries, such as `users` in
@@ -28,6 +29,9 @@ extension ColumnRepresentable {
   }
 }
 
+/// A column whose values have the Swift type `T`. `@Schema` generates one per property, such as
+/// `User.name`, a `Column<String>` qualified by its table. An optional `T` makes it nullable.
+/// Written by hand, `Column<Int>(name: "id", table: "users")`, it is qualified only with `table:`.
 public struct Column<T: SQLRepresentable & Sendable>: ColumnRepresentable, SQLOperand {
   public typealias Value = T
 
@@ -79,6 +83,8 @@ public struct Column<T: SQLRepresentable & Sendable>: ColumnRepresentable, SQLOp
 
 }
 
+/// A table: its name, columns and primary key. `@Schema` generates one as `User.schema`, and it
+/// renders `CREATE TABLE`, indexes and `ALTER TABLE`.
 public struct TableSchema: Sendable {
   let name: String
   let columns: [any ColumnRepresentable]

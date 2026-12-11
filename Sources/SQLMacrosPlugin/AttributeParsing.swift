@@ -56,11 +56,56 @@ func parseOptions(from node: AttributeSyntax) throws -> SchemaOptions {
   return options
 }
 
-/// Names `@Schema` generates: `schema` and `as(_:)` on the struct, `sqlAlias` on `Aliased`, and
-/// `_assignments` and `_setting(_:)` on `Values`.
-let reservedPropertyNames: Set<String> = ["schema", "as", "sqlAlias", "_assignments", "_setting"]
+/// Names `@Schema` generates: `schema` and `as(_:)` on the struct, `sqlAlias` on `Aliased`,
+/// `_assignments` and `_setting(_:)` on `Values`, and the nested types themselves.
+let reservedPropertyNames: Set<String> = [
+  "schema", "as", "sqlAlias", "_assignments", "_setting", "Values", "Aliased",
+]
+
+/// The nested types `@Schema` generates. Inside the struct, these names mean the generated types.
+let generatedTypeNames = ["Values", "Aliased"]
+
+/// Stops on a nested type that would clash with a generated one.
+func checkNestedTypeNames(in structDecl: StructDeclSyntax) throws {
+  for member in structDecl.memberBlock.members {
+    if let name = nestedTypeName(member.decl),
+      generatedTypeNames.contains(name.text.replacingOccurrences(of: "`", with: ""))
+    {
+      throw macroError(
+        "@Schema generates a nested type named '\(name.text)': rename this one",
+        at: Syntax(name)
+      )
+    }
+  }
+}
+
+private func nestedTypeName(_ decl: DeclSyntax) -> TokenSyntax? {
+  if let type = decl.as(StructDeclSyntax.self) { return type.name }
+  if let type = decl.as(EnumDeclSyntax.self) { return type.name }
+  if let type = decl.as(ClassDeclSyntax.self) { return type.name }
+  if let type = decl.as(ActorDeclSyntax.self) { return type.name }
+  if let type = decl.as(TypeAliasDeclSyntax.self) { return type.name }
+  if let type = decl.as(ProtocolDeclSyntax.self) { return type.name }
+  return nil
+}
+
+/// Whether a column's type names a generated type unqualified, such as `Values` or `[Values]`,
+/// which inside the struct would mean the generated type rather than the user's.
+func namesGeneratedType(_ type: TypeSyntax) -> String? {
+  for token in type.tokens(viewMode: .sourceAccurate) {
+    guard case .identifier(let text) = token.tokenKind, generatedTypeNames.contains(text) else {
+      continue
+    }
+    if token.previousToken(viewMode: .sourceAccurate)?.tokenKind != .period {
+      return text
+    }
+  }
+  return nil
+}
 
 func storedColumns(in structDecl: StructDeclSyntax) throws -> [StoredColumn] {
+  try checkNestedTypeNames(in: structDecl)
+  let structName = structDecl.name.text.replacingOccurrences(of: "`", with: "")
   var columns: [StoredColumn] = []
   var seenColumnNames = Set<String>()
 
@@ -97,8 +142,23 @@ func storedColumns(in structDecl: StructDeclSyntax) throws -> [StoredColumn] {
         )
       }
 
+      // `Values` refers to the column as `Struct.name`, which inside it would find the method.
+      guard unescapedName != structName else {
+        throw macroError(
+          "a @Column property cannot have its struct's name, '\(structName)': rename one of them",
+          at: sourceNode
+        )
+      }
+
       guard let typeAnnotation = binding.typeAnnotation else {
         throw macroError("@Column properties must declare a type", at: Syntax(binding))
+      }
+
+      if let generated = namesGeneratedType(typeAnnotation.type) {
+        throw macroError(
+          "inside a @Schema struct, '\(generated)' means the type @Schema generates: qualify this one with its module, such as 'MyModule.\(generated)', or rename it",
+          at: Syntax(typeAnnotation.type)
+        )
       }
 
       let (typeName, isOptional) = unwrappedType(from: typeAnnotation.type)

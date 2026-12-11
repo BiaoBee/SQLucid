@@ -7,6 +7,7 @@
 
 import Foundation
 
+/// Renders queries and statements as SQLite SQL. Values are written into the SQL as literals.
 public struct SQLRenderer {
   public init() {}
 
@@ -186,8 +187,8 @@ public struct SQLRenderer {
       return renderIdentifier(name)
     case .qualifiedColumn(let reference):
       return renderColumnReference(reference)
-    case .excludedColumn(let name):
-      return "excluded.\(renderIdentifier(name))"
+    case .excludedColumn(let reference):
+      return "excluded.\(renderIdentifier(reference.name))"
     case .literal(let value):
       return renderLiteral(value)
     case .functionCall(let call):

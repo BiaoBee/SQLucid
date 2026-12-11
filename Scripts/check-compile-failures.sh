@@ -1,5 +1,6 @@
 #!/bin/sh
-# Checks that each case in CompileFailures/ fails to compile, with its expected error.
+# Checks that each case in CompileFailures/ fails to compile, with its expected error, and with an
+# error on each line that ends in `// error`.
 # A test target can't contain code that doesn't compile, so these run outside `swift test`.
 #
 # Usage: Scripts/check-compile-failures.sh
@@ -34,6 +35,11 @@ for case in "$dir"/[0-9]*.swift; do
   elif ! printf '%s\n' "$output" | grep "^$case:[0-9]*:[0-9]*: error: " | grep -qF -- "$expected"; then
     echo "FAIL $case did not report: $expected"
     printf '%s\n' "$output" | grep "error: " | sed 's/^/     /'
+    failures=$((failures + 1))
+  elif missing=$(grep -n '// error$' "$case" | cut -d: -f1 | while read -r line; do
+      printf '%s\n' "$output" | grep -q "^$case:$line:[0-9]*: error: " || printf ' %s' "$line"
+    done) && [ -n "$missing" ]; then
+    echo "FAIL $case reported no error on line(s):$missing"
     failures=$((failures + 1))
   elif [ -n "$expected_count" ] \
     && [ "$(printf '%s\n' "$output" | grep -c "^$case:[0-9]*:[0-9]*: error: ")" -ne "$expected_count" ]; then

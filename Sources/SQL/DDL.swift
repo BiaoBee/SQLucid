@@ -7,6 +7,7 @@
 
 import Foundation
 
+/// An index, for `CREATE INDEX`. `TableSchema.index(name:columns:)` makes one for a table.
 public struct IndexDefinition: Sendable {
   let name: String
   let tableName: String
@@ -29,12 +30,15 @@ public struct IndexDefinition: Sendable {
   }
 }
 
+/// What an `ALTER TABLE` statement changes.
 public enum AlterTableOperation: Sendable {
   case renameTable(to: String)
   case renameColumn(from: String, to: String)
   case addColumn(any ColumnRepresentable)
 }
 
+/// An `ALTER TABLE` statement, made by `rename(to:)`, `renameColumn(_:to:)` or `addColumn(_:)` on
+/// a `TableSchema`.
 public struct AlterTableStatement: Sendable {
   let tableName: String
   let operation: AlterTableOperation
@@ -45,6 +49,8 @@ public struct AlterTableStatement: Sendable {
   }
 }
 
+/// A schema statement to render with `SQLRenderer.render(_:)`, such as
+/// `.createTable(User.schema)` or `.dropTable(name: "users", ifExists: true)`.
 public enum DDLStatement: Sendable {
   case createTable(TableSchema)
   case dropTable(name: String, ifExists: Bool)

@@ -90,7 +90,8 @@ public struct SchemaMacro: MemberMacro {
     // One method per column, both static and instance, so a block's first line can start with a
     // dot, `.id(1)`, and each next line continues the chain: `.name("Ada")`. Each takes a value,
     // or a column or expression of the column's type, and an optional column also takes a
-    // non-optional column or expression.
+    // non-optional column or expression. The operand is `some SQLOperand<…>` rather than a named
+    // generic, which a user type of the same name would shadow.
     let typeName = structDecl.name.text
     let valuesMethods = columns.map { column -> String in
       let columnType = column.isOptional ? "\(column.type)?" : column.type
@@ -101,10 +102,10 @@ public struct SchemaMacro: MemberMacro {
       }
       let operandMethods = operandTypes.map { operandType in
         """
-            \(accessPrefix)static func \(name)<E: SQLOperand>(_ value: E) -> Values where E.Value == \(operandType) {
+            \(accessPrefix)static func \(name)(_ value: some SQLOperand<\(operandType)>) -> Values {
                 Values().\(name)(value)
             }
-            \(accessPrefix)func \(name)<E: SQLOperand>(_ value: E) -> Values where E.Value == \(operandType) {
+            \(accessPrefix)func \(name)(_ value: some SQLOperand<\(operandType)>) -> Values {
                 _setting(\(typeName).\(name).set(value))
             }
         """

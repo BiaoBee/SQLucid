@@ -171,6 +171,17 @@ struct WritePreconditionTests {
     expectStopMessage(result, "excluded is only readable in onConflictUpdate")
   }
 
+  @Test("An upsert reading excluded through a column of another table stops")
+  func testExcludedOfAnotherTable() async {
+    let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
+      let a = Column<Int>(name: "a", table: "t")
+      let b = Column<Int>(name: "a", table: "other")
+      _ = TableSchema(name: "t", columns: [a]).insert { a.set(1) }
+        .onConflictUpdate(columns: [a]) { a.set(b.excluded) }
+    }
+    expectStopMessage(result, "excluded is the row inserted into 't'")
+  }
+
   @Test("An update or upsert whose lines are all skipped stops")
   func testAllSkipped() async {
     let update = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {

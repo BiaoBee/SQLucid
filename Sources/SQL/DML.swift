@@ -7,12 +7,15 @@
 
 import Foundation
 
+/// What an insert does when it conflicts with a constraint: fail, as `INSERT` does, replace the
+/// existing row, or skip the new one. `onConflictDoNothing` and `onConflictUpdate` give more
+/// control.
 public enum InsertMode: Sendable, Equatable {
   case insert
   case orReplace
   case orIgnore
 
-  public var sqlPrefix: String {
+  var sqlPrefix: String {
     switch self {
     case .insert: "INSERT"
     case .orReplace: "INSERT OR REPLACE"
@@ -21,6 +24,7 @@ public enum InsertMode: Sendable, Equatable {
   }
 }
 
+/// What an update does when it conflicts with a constraint, as SQLite's `UPDATE OR …` forms.
 public enum UpdateMode: Sendable, Equatable {
   case update
   case orReplace
@@ -29,7 +33,7 @@ public enum UpdateMode: Sendable, Equatable {
   case orFail
   case orRollback
 
-  public var sqlPrefix: String {
+  var sqlPrefix: String {
     switch self {
     case .update: "UPDATE"
     case .orReplace: "UPDATE OR REPLACE"
@@ -41,11 +45,13 @@ public enum UpdateMode: Sendable, Equatable {
   }
 }
 
+/// The `ON CONFLICT` clause of an insert, made by `onConflictDoNothing` or `onConflictUpdate`.
 public struct UpsertClause: Sendable, Equatable {
   let conflictColumns: [String]?
   let action: UpsertAction
 }
 
+/// What an upsert does with the row that conflicts.
 public enum UpsertAction: Sendable, Equatable {
   case doNothing
   case update(assignments: [ColumnAssignment])
@@ -194,10 +200,14 @@ private func checkValue(
         reference.table?.lowercased() ?? table.name.lowercased() == table.name.lowercased(),
         "\(clause) on '\(table.name)' sets '\(column)' from '\(reference.table ?? "").\(reference.name)', a column of another table or alias"
       )
-    case .excludedColumn(let name):
+    case .excludedColumn(let reference):
       precondition(
         allowsExcluded,
-        "\(clause) sets '\(column)' from 'excluded.\(name)': excluded is only readable in onConflictUpdate"
+        "\(clause) sets '\(column)' from 'excluded.\(reference.name)': excluded is only readable in onConflictUpdate"
+      )
+      precondition(
+        reference.table?.lowercased() ?? table.name.lowercased() == table.name.lowercased(),
+        "\(clause) on '\(table.name)' sets '\(column)' from the excluded '\(reference.table ?? "").\(reference.name)': excluded is the row inserted into '\(table.name)'"
       )
     case .functionCall(let call):
       for case .expression(let argument) in call.arguments {
@@ -222,6 +232,7 @@ private func checkValue(
   check(value)
 }
 
+/// An `UPDATE`, made by `User.update { … }` or `User.update(where:) { … }`.
 public struct UpdateStatement: Sendable {
   let table: TableSchema
   let assignments: [ColumnAssignment]
@@ -241,6 +252,7 @@ public struct UpdateStatement: Sendable {
   }
 }
 
+/// A `DELETE`, made by `User.delete()` or `User.delete(where:)`.
 public struct DeleteStatement: Sendable {
   let table: TableSchema
   let whereClause: Expression?
@@ -295,7 +307,7 @@ extension Column where T: SQLRepresentable {
   }
 
   public var excluded: SQLExpression<T> {
-    SQLExpression(.excludedColumn(name))
+    SQLExpression(.excludedColumn(ColumnReference(table: table, name: name)))
   }
 }
 

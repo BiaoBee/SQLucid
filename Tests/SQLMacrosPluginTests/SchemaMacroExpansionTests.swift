@@ -73,10 +73,10 @@ struct SchemaMacroExpansionTests {
                 public func id(_ value: Int) -> Values {
                     _setting(User.id.set(value))
                 }
-                public static func id<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                public static func id(_ value: some SQLOperand<Int>) -> Values {
                     Values().id(value)
                 }
-                public func id<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                public func id(_ value: some SQLOperand<Int>) -> Values {
                     _setting(User.id.set(value))
                 }
                 @available(*, unavailable, message: "'name' is a column of type String?")
@@ -93,16 +93,16 @@ struct SchemaMacroExpansionTests {
                 public func name(_ value: String?) -> Values {
                     _setting(User.name.set(value))
                 }
-                public static func name<E: SQLOperand>(_ value: E) -> Values where E.Value == String? {
+                public static func name(_ value: some SQLOperand<String?>) -> Values {
                     Values().name(value)
                 }
-                public func name<E: SQLOperand>(_ value: E) -> Values where E.Value == String? {
+                public func name(_ value: some SQLOperand<String?>) -> Values {
                     _setting(User.name.set(value))
                 }
-                public static func name<E: SQLOperand>(_ value: E) -> Values where E.Value == String {
+                public static func name(_ value: some SQLOperand<String>) -> Values {
                     Values().name(value)
                 }
-                public func name<E: SQLOperand>(_ value: E) -> Values where E.Value == String {
+                public func name(_ value: some SQLOperand<String>) -> Values {
                     _setting(User.name.set(value))
                 }
                 @available(*, unavailable, message: "'active' is a column of type Bool")
@@ -119,10 +119,10 @@ struct SchemaMacroExpansionTests {
                 public func active(_ value: Bool) -> Values {
                     _setting(User.active.set(value))
                 }
-                public static func active<E: SQLOperand>(_ value: E) -> Values where E.Value == Bool {
+                public static func active(_ value: some SQLOperand<Bool>) -> Values {
                     Values().active(value)
                 }
-                public func active<E: SQLOperand>(_ value: E) -> Values where E.Value == Bool {
+                public func active(_ value: some SQLOperand<Bool>) -> Values {
                     _setting(User.active.set(value))
                 }
                 @available(*, unavailable, message: "'age' is a column of type Int?")
@@ -139,16 +139,16 @@ struct SchemaMacroExpansionTests {
                 public func age(_ value: Int?) -> Values {
                     _setting(User.age.set(value))
                 }
-                public static func age<E: SQLOperand>(_ value: E) -> Values where E.Value == Int? {
+                public static func age(_ value: some SQLOperand<Int?>) -> Values {
                     Values().age(value)
                 }
-                public func age<E: SQLOperand>(_ value: E) -> Values where E.Value == Int? {
+                public func age(_ value: some SQLOperand<Int?>) -> Values {
                     _setting(User.age.set(value))
                 }
-                public static func age<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                public static func age(_ value: some SQLOperand<Int>) -> Values {
                     Values().age(value)
                 }
-                public func age<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                public func age(_ value: some SQLOperand<Int>) -> Values {
                     _setting(User.age.set(value))
                 }
             }
@@ -207,10 +207,10 @@ struct SchemaMacroExpansionTests {
                 func id(_ value: Int) -> Values {
                     _setting(Book.id.set(value))
                 }
-                static func id<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                static func id(_ value: some SQLOperand<Int>) -> Values {
                     Values().id(value)
                 }
-                func id<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                func id(_ value: some SQLOperand<Int>) -> Values {
                     _setting(Book.id.set(value))
                 }
             }
@@ -272,16 +272,16 @@ struct SchemaMacroExpansionTests {
                 func v(_ value: Int?) -> Values {
                     _setting(A.v.set(value))
                 }
-                static func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int? {
+                static func v(_ value: some SQLOperand<Int?>) -> Values {
                     Values().v(value)
                 }
-                func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int? {
+                func v(_ value: some SQLOperand<Int?>) -> Values {
                     _setting(A.v.set(value))
                 }
-                static func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                static func v(_ value: some SQLOperand<Int>) -> Values {
                     Values().v(value)
                 }
-                func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                func v(_ value: some SQLOperand<Int>) -> Values {
                     _setting(A.v.set(value))
                 }
             }
@@ -340,16 +340,16 @@ struct SchemaMacroExpansionTests {
                 func v(_ value: String?) -> Values {
                     _setting(A.v.set(value))
                 }
-                static func v<E: SQLOperand>(_ value: E) -> Values where E.Value == String? {
+                static func v(_ value: some SQLOperand<String?>) -> Values {
                     Values().v(value)
                 }
-                func v<E: SQLOperand>(_ value: E) -> Values where E.Value == String? {
+                func v(_ value: some SQLOperand<String?>) -> Values {
                     _setting(A.v.set(value))
                 }
-                static func v<E: SQLOperand>(_ value: E) -> Values where E.Value == String {
+                static func v(_ value: some SQLOperand<String>) -> Values {
                     Values().v(value)
                 }
-                func v<E: SQLOperand>(_ value: E) -> Values where E.Value == String {
+                func v(_ value: some SQLOperand<String>) -> Values {
                     _setting(A.v.set(value))
                 }
             }
@@ -408,10 +408,10 @@ struct SchemaMacroExpansionTests {
                 func `order`(_ value: Int) -> Values {
                     _setting(A.`order`.set(value))
                 }
-                static func `order`<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                static func `order`(_ value: some SQLOperand<Int>) -> Values {
                     Values().`order`(value)
                 }
-                func `order`<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                func `order`(_ value: some SQLOperand<Int>) -> Values {
                     _setting(A.`order`.set(value))
                 }
             }
@@ -477,10 +477,10 @@ struct SchemaMacroExpansionTests {
                 func userId(_ value: Int) -> Values {
                     _setting(Membership.userId.set(value))
                 }
-                static func userId<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                static func userId(_ value: some SQLOperand<Int>) -> Values {
                     Values().userId(value)
                 }
-                func userId<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                func userId(_ value: some SQLOperand<Int>) -> Values {
                     _setting(Membership.userId.set(value))
                 }
                 @available(*, unavailable, message: "'role' is a column of type String")
@@ -497,10 +497,10 @@ struct SchemaMacroExpansionTests {
                 func role(_ value: String) -> Values {
                     _setting(Membership.role.set(value))
                 }
-                static func role<E: SQLOperand>(_ value: E) -> Values where E.Value == String {
+                static func role(_ value: some SQLOperand<String>) -> Values {
                     Values().role(value)
                 }
-                func role<E: SQLOperand>(_ value: E) -> Values where E.Value == String {
+                func role(_ value: some SQLOperand<String>) -> Values {
                     _setting(Membership.role.set(value))
                 }
             }
@@ -579,10 +579,10 @@ struct SchemaMacroExpansionTests {
                 func v(_ value: Int) -> Values {
                     _setting(A.v.set(value))
                 }
-                static func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                static func v(_ value: some SQLOperand<Int>) -> Values {
                     Values().v(value)
                 }
-                func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                func v(_ value: some SQLOperand<Int>) -> Values {
                     _setting(A.v.set(value))
                 }
             }
@@ -641,10 +641,10 @@ struct SchemaMacroExpansionTests {
                 func v(_ value: Int) -> Values {
                     _setting(A.v.set(value))
                 }
-                static func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                static func v(_ value: some SQLOperand<Int>) -> Values {
                     Values().v(value)
                 }
-                func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                func v(_ value: some SQLOperand<Int>) -> Values {
                     _setting(A.v.set(value))
                 }
             }
@@ -703,10 +703,10 @@ struct SchemaMacroExpansionTests {
                 fileprivate func v(_ value: Int) -> Values {
                     _setting(A.v.set(value))
                 }
-                fileprivate static func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                fileprivate static func v(_ value: some SQLOperand<Int>) -> Values {
                     Values().v(value)
                 }
-                fileprivate func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+                fileprivate func v(_ value: some SQLOperand<Int>) -> Values {
                     _setting(A.v.set(value))
                 }
             }
@@ -1032,6 +1032,51 @@ private let invalidCases: [InvalidMacroCase] = [
       "a @Column property cannot be named '_setting': @Schema generates a member with that name",
     column: 5
   ),
+  schemaError(
+    "column named Values",
+    member: "@Column let Values: Int",
+    expandedMember: "let Values: Int",
+    message:
+      "a @Column property cannot be named 'Values': @Schema generates a member with that name",
+    column: 5
+  ),
+  schemaError(
+    "column named Aliased",
+    member: "@Column let Aliased: Int",
+    expandedMember: "let Aliased: Int",
+    message:
+      "a @Column property cannot be named 'Aliased': @Schema generates a member with that name",
+    column: 5
+  ),
+  schemaError(
+    "column named like its struct",
+    member: "@Column let A: Int",
+    expandedMember: "let A: Int",
+    message: "a @Column property cannot have its struct's name, 'A': rename one of them",
+    column: 5
+  ),
+  schemaError(
+    "nested type named Values",
+    member: "@Column let v: Int; struct Values {}",
+    expandedMember: "let v: Int; struct Values {}",
+    message: "@Schema generates a nested type named 'Values': rename this one",
+    column: 32
+  ),
+  schemaError(
+    "nested typealias named Aliased",
+    member: "@Column let v: Int; typealias Aliased = Int",
+    expandedMember: "let v: Int; typealias Aliased = Int",
+    message: "@Schema generates a nested type named 'Aliased': rename this one",
+    column: 35
+  ),
+  schemaError(
+    "column of a type named Values",
+    member: "@Column let v: [Values]",
+    expandedMember: "let v: [Values]",
+    message:
+      "inside a @Schema struct, 'Values' means the type @Schema generates: qualify this one with its module, such as 'MyModule.Values', or rename it",
+    column: 20
+  ),
   InvalidMacroCase(
     name: "private struct nested in another type",
     source: """
@@ -1161,10 +1206,10 @@ private let invalidCases: [InvalidMacroCase] = [
               func v(_ value: Int) -> Values {
                   _setting(A.v.set(value))
               }
-              static func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+              static func v(_ value: some SQLOperand<Int>) -> Values {
                   Values().v(value)
               }
-              func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+              func v(_ value: some SQLOperand<Int>) -> Values {
                   _setting(A.v.set(value))
               }
           }
@@ -1227,10 +1272,10 @@ private let invalidCases: [InvalidMacroCase] = [
               func v(_ value: Int) -> Values {
                   _setting(A.v.set(value))
               }
-              static func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+              static func v(_ value: some SQLOperand<Int>) -> Values {
                   Values().v(value)
               }
-              func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+              func v(_ value: some SQLOperand<Int>) -> Values {
                   _setting(A.v.set(value))
               }
           }
@@ -1291,10 +1336,10 @@ private let invalidCases: [InvalidMacroCase] = [
               func v(_ value: Int) -> Values {
                   _setting(A.v.set(value))
               }
-              static func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+              static func v(_ value: some SQLOperand<Int>) -> Values {
                   Values().v(value)
               }
-              func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+              func v(_ value: some SQLOperand<Int>) -> Values {
                   _setting(A.v.set(value))
               }
           }
@@ -1359,10 +1404,10 @@ private let invalidCases: [InvalidMacroCase] = [
               func v(_ value: Int) -> Values {
                   _setting(A.v.set(value))
               }
-              static func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+              static func v(_ value: some SQLOperand<Int>) -> Values {
                   Values().v(value)
               }
-              func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+              func v(_ value: some SQLOperand<Int>) -> Values {
                   _setting(A.v.set(value))
               }
           }
@@ -1423,10 +1468,10 @@ private let invalidCases: [InvalidMacroCase] = [
               func v(_ value: Int) -> Values {
                   _setting(A.v.set(value))
               }
-              static func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+              static func v(_ value: some SQLOperand<Int>) -> Values {
                   Values().v(value)
               }
-              func v<E: SQLOperand>(_ value: E) -> Values where E.Value == Int {
+              func v(_ value: some SQLOperand<Int>) -> Values {
                   _setting(A.v.set(value))
               }
           }
