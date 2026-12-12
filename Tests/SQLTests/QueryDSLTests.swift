@@ -234,7 +234,7 @@ struct QueryDSLTests {
     )
   }
 
-  @Test("Join blocks take if, for, OR and NOT, and keep the lines that aren't skipped")
+  @Test("Join blocks take conditions, OR and NOT, and an OR inside one can use if and for")
   func testJoinConditions() {
     let title: String? = nil
     let ids = [1, 2]
@@ -245,14 +245,14 @@ struct QueryDSLTests {
       FROM(User.self)
       JOIN(Post.self) {
         User.id == Post.userId
-        if let title { Post.title == title }
-        for id in ids { Post.id != id }
+        Post.id != 0
       }
       LEFT_JOIN(post) {
         User.id == post.userId
-        if let title { post.title == title }
         OR {
           post.title == "a"
+          if let title { post.title == title }
+          for id in ids { post.id == id }
           NOT { post.id == 3 }
         }
       }
@@ -260,39 +260,8 @@ struct QueryDSLTests {
 
     #expect(
       renderer.render(query)
-        == #"SELECT * FROM "users" INNER JOIN "posts" ON ((("users"."id" = "posts"."user_id") AND ("posts"."id" <> 1)) AND ("posts"."id" <> 2)) LEFT JOIN "posts" AS "p" ON (("users"."id" = "p"."user_id") AND (("p"."title" = 'a') OR (NOT ("p"."id" = 3))))"#
+        == #"SELECT * FROM "users" INNER JOIN "posts" ON (("users"."id" = "posts"."user_id") AND ("posts"."id" <> 0)) LEFT JOIN "posts" AS "p" ON (("users"."id" = "p"."user_id") AND (((("p"."title" = 'a') OR ("p"."id" = 1)) OR ("p"."id" = 2)) OR (NOT ("p"."id" = 3))))"#
     )
-  }
-
-  @Test("A join whose lines are all skipped stops instead of pairing every row")
-  func testSkippedJoinConditionStops() async {
-    let message = "JOIN needs at least one condition: every line of its block was skipped"
-
-    let inner = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
-      let linked = false
-      _ = Query {
-        SELECT(*)
-        FROM(User.self)
-        JOIN(Post.self) {
-          if linked { User.id == Post.userId }
-        }
-      }
-    }
-    let innerError = String(decoding: inner?.standardErrorContent ?? [], as: UTF8.self)
-    #expect(innerError.contains(message))
-
-    let left = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
-      let keys: [Int] = []
-      _ = Query {
-        SELECT(*)
-        FROM(User.self)
-        LEFT_JOIN(Post.as("p")) {
-          for key in keys { Post.as("p").id == key }
-        }
-      }
-    }
-    let leftError = String(decoding: left?.standardErrorContent ?? [], as: UTF8.self)
-    #expect(leftError.contains(message))
   }
 
   @Test("FROM takes an alias")

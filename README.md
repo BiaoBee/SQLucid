@@ -184,7 +184,7 @@ The clauses come in SQL's order: `SELECT`, `FROM`, any number of `JOIN` and `LEF
 
 ### Conditions
 
-Each line of a `WHERE` or `JOIN` block is a condition, and the lines are joined with `AND`. Lines can use `if`, `if let`, `switch` and `for`, and a `WHERE` whose lines are all skipped is left out. A `JOIN` must keep at least one line, since a join without `ON` would pair every row with every row, so building the query stops if they are all skipped.
+Each line of a `WHERE` or `JOIN` block is a condition, and the lines are joined with `AND`. `WHERE` lines can use `if`, `if let`, `switch` and `for`, and a `WHERE` whose lines are all skipped is left out. `JOIN` and `LEFT_JOIN` lines can't, which is a compile error: a join whose lines were all skipped would have no `ON` and pair every row with every row. Put an optional condition in `WHERE`, or inside an `OR { }` or `NOT { }` group in the join. For a `LEFT_JOIN`, moving a condition to `WHERE` changes the result: in `ON`, a left row without a match is kept with `NULL`s, and in `WHERE`, it is filtered out.
 
 A search where every filter is optional:
 

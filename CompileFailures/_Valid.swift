@@ -9,7 +9,13 @@ func valid() {
     SELECT(*)
     FROM(User.self)
     JOIN(Post.self) { User.id == Post.userId }
-    LEFT_JOIN(Post.as("p")) { User.id == Post.as("p").userId }
+    LEFT_JOIN(Post.as("p")) {
+      User.id == Post.as("p").userId
+      OR {
+        Post.as("p").title == "a"
+        if let maybe = Optional("b") { Post.as("p").title == maybe }
+      }
+    }
     WHERE {
       User.flag == true
       OR { User.email == nil; NOT { User.active } }

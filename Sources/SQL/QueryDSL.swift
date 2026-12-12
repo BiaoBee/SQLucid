@@ -33,56 +33,52 @@ public struct FROM: Sendable {
   }
 }
 
-/// An inner join, with its condition in the trailing block: `JOIN(Post.self) { … }`. At least
-/// one line of the block must remain after `if` and `for`, or building the query stops.
+/// An inner join, with its condition in the trailing block: `JOIN(Post.self) { … }`. Its lines
+/// can't use `if`, `switch` or `for`, so the join always has its `ON`.
 public struct JOIN: Sendable {
   let clause: JoinClause
 
   public init<T: SQLTable>(
-    _ table: T.Type, @PredicateBuilder on condition: () -> PredicateBuilder.Conditions
+    _ table: T.Type, @JoinConditionBuilder on condition: () -> JoinConditionBuilder.Conditions
   ) {
     self.clause = JoinClause(
       kind: .inner, source: TableSource(schema: T.schema), on: joinCondition(condition))
   }
 
   public init(
-    _ alias: some SQLTableAlias, @PredicateBuilder on condition: () -> PredicateBuilder.Conditions
+    _ alias: some SQLTableAlias,
+    @JoinConditionBuilder on condition: () -> JoinConditionBuilder.Conditions
   ) {
     self.clause = JoinClause(
       kind: .inner, source: alias.tableSource, on: joinCondition(condition))
   }
 }
 
-/// A left join, with its condition in the trailing block: `LEFT_JOIN(Post.self) { … }`. At least
-/// one line of the block must remain after `if` and `for`, or building the query stops.
+/// A left join, with its condition in the trailing block: `LEFT_JOIN(Post.self) { … }`. Its lines
+/// can't use `if`, `switch` or `for`, so the join always has its `ON`.
 // swift-format-ignore: TypeNamesShouldBeCapitalized
 public struct LEFT_JOIN: Sendable {
   let clause: JoinClause
 
   public init<T: SQLTable>(
-    _ table: T.Type, @PredicateBuilder on condition: () -> PredicateBuilder.Conditions
+    _ table: T.Type, @JoinConditionBuilder on condition: () -> JoinConditionBuilder.Conditions
   ) {
     self.clause = JoinClause(
       kind: .left, source: TableSource(schema: T.schema), on: joinCondition(condition))
   }
 
   public init(
-    _ alias: some SQLTableAlias, @PredicateBuilder on condition: () -> PredicateBuilder.Conditions
+    _ alias: some SQLTableAlias,
+    @JoinConditionBuilder on condition: () -> JoinConditionBuilder.Conditions
   ) {
     self.clause = JoinClause(
       kind: .left, source: alias.tableSource, on: joinCondition(condition))
   }
 }
 
-/// The `ON` of a join. Stops when every line was skipped, since a join without `ON` pairs every
-/// row with every row, which is almost never meant.
-private func joinCondition(_ content: () -> PredicateBuilder.Conditions) -> Expression {
-  guard let condition = content().joined(by: .and) else {
-    preconditionFailure(
-      "JOIN needs at least one condition: every line of its block was skipped")
-  }
-
-  return condition
+/// The `ON` of a join: its lines joined with `AND`.
+private func joinCondition(_ content: () -> JoinConditionBuilder.Conditions) -> Expression {
+  content().joined
 }
 
 /// Filters the rows. Its lines are joined with `AND`, and if every line is skipped by an `if` or
@@ -177,8 +173,8 @@ public enum SelectItemBuilder {
   }
 }
 
-/// Collects the conditions of a `WHERE`, `JOIN`, `OR` or `NOT` block, one per line. Lines can
-/// use `if`, `if let`, `switch` and `for`.
+/// Collects the conditions of a `WHERE`, `OR` or `NOT` block, one per line. Lines can use `if`,
+/// `if let`, `switch` and `for`. A join block has `JoinConditionBuilder`, which can't.
 @resultBuilder
 public enum PredicateBuilder {
   /// The conditions of a block. Its contents are internal to this library.
@@ -260,6 +256,94 @@ public enum PredicateBuilder {
   @available(*, unavailable, message: "a condition block needs at least one condition")
   public static func buildBlock() -> Conditions {
     Conditions([])
+  }
+}
+
+/// Collects the conditions of a `JOIN` or `LEFT_JOIN` block, one per line, joined with `AND`. As
+/// in `WHERE`, a line can be an `OR { }` or `NOT { }` group, but the lines can't use `if`,
+/// `switch` or `for`: a join whose lines were all skipped would have no `ON`, and pair every row
+/// with every row. An optional condition goes in `WHERE`, or inside an `OR` or `NOT` group.
+@resultBuilder
+public enum JoinConditionBuilder {
+  /// The conditions of a join block: at least one, so the join always has its `ON`. Its contents
+  /// are internal to this library.
+  public struct Conditions: Sendable {
+    let first: Expression
+    let rest: [Expression]
+
+    /// The conditions joined with `AND`, left to right.
+    var joined: Expression {
+      rest.reduce(first) { partial, node in .and(partial, node) }
+    }
+  }
+
+  public static func buildExpression(_ condition: some SQLOperand<Bool>) -> Conditions {
+    Conditions(first: condition.node, rest: [])
+  }
+
+  @available(
+    *, unavailable,
+    message: "only conditions go here: compare the value, such as 'column == value'"
+  )
+  public static func buildExpression<Value>(_ value: some SQLOperand<Value>) -> Conditions {
+    fatalError()
+  }
+
+  public static func buildExpression(_ group: OR) -> Conditions {
+    Conditions(first: group.condition, rest: [])
+  }
+
+  public static func buildExpression(_ group: NOT) -> Conditions {
+    Conditions(first: group.condition, rest: [])
+  }
+
+  public static func buildPartialBlock(first: Conditions) -> Conditions {
+    first
+  }
+
+  public static func buildPartialBlock(accumulated: Conditions, next: Conditions) -> Conditions {
+    Conditions(first: accumulated.first, rest: accumulated.rest + [next.first] + next.rest)
+  }
+
+  @available(
+    *, unavailable,
+    message:
+      "JOIN blocks can't use if, switch or for, so the join always has its ON: put optional conditions in WHERE"
+  )
+  public static func buildOptional(_ component: Conditions?) -> Conditions {
+    fatalError()
+  }
+
+  @available(
+    *, unavailable,
+    message:
+      "JOIN blocks can't use if, switch or for, so the join always has its ON: put optional conditions in WHERE"
+  )
+  public static func buildEither(first component: Conditions) -> Conditions {
+    fatalError()
+  }
+
+  @available(
+    *, unavailable,
+    message:
+      "JOIN blocks can't use if, switch or for, so the join always has its ON: put optional conditions in WHERE"
+  )
+  public static func buildEither(second component: Conditions) -> Conditions {
+    fatalError()
+  }
+
+  @available(
+    *, unavailable,
+    message:
+      "JOIN blocks can't use if, switch or for, so the join always has its ON: put optional conditions in WHERE"
+  )
+  public static func buildArray(_ components: [Conditions]) -> Conditions {
+    fatalError()
+  }
+
+  @available(*, unavailable, message: "a condition block needs at least one condition")
+  public static func buildBlock() -> Conditions {
+    fatalError()
   }
 }
 
