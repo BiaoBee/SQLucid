@@ -138,7 +138,12 @@
     /// An insert of NULL into the NOT NULL `email`, which only the untyped initializer can write.
     private func nullEmail(id: Int, mode: InsertMode = .insert) -> InsertStatement<Void> {
       InsertStatement<Void>(
-        table: User.schema, columns: ["id", "email"], rows: [[.integer(id), .null]], mode: mode)
+        table: User.schema, rows: [row(["id": .integer(id), "email": .null])], mode: mode)
+    }
+
+    /// A row of untyped values, in the order given.
+    private func row(_ values: KeyValuePairs<String, SQLValue>) -> [ColumnAssignment] {
+      values.map { ColumnAssignment(column: $0.key, table: nil, value: .literal($0.value)) }
     }
 
     private func makeDatabaseWithUsers() throws -> SQLiteDatabase {
@@ -189,7 +194,7 @@
       try database.run(renderer.renderCreateTable(Membership.schema))
 
       // swift-format-ignore
-      let insert = renderer.render(
+      let insert = try renderer.render(
         Membership.insert {
           .userId(1)
           .role("admin")
@@ -460,8 +465,9 @@
       try database.run(
         renderer.render(
           InsertStatement<Void>(
-            table: User.schema, columns: ["id", "email", "name"],
-            rows: [[.integer(9), .text("c@example.com"), .null]], mode: .orReplace)))
+            table: User.schema,
+            rows: [row(["id": .integer(9), "email": .text("c@example.com"), "name": .null])],
+            mode: .orReplace)))
       #expect(try database.run("SELECT name FROM users WHERE id = 9") == [["Anonymous"]])
 
       #expect(throws: SQLiteError.self) {
@@ -634,7 +640,8 @@
       for condition in try #require(conditions[comparison]) {
         let rows = try database.run(
           renderer.render(Sample.schema.select([Sample.id]).where(condition)))
-        #expect(rows == expected.map { [$0] }, "\(renderer.render(condition))")
+        let sql = try renderer.render(condition)
+        #expect(rows == expected.map { [$0] }, "\(sql)")
       }
     }
 
@@ -731,7 +738,7 @@
           }))
 
       let condition = try #require(conditions[swift])
-      #expect(renderer.render(condition) == sql)
+      #expect(try renderer.render(condition) == sql)
       #expect(
         try database.run(renderer.render(table.select([id]).where(condition)))
           == expected.map { [$0] })
@@ -780,7 +787,8 @@
 
       let query = User.schema.select().where(User.id.isIn([]))
 
-      #expect(renderer.render(query) == "SELECT * FROM \"users\" WHERE (\"users\".\"id\" IN ())")
+      #expect(
+        try renderer.render(query) == "SELECT * FROM \"users\" WHERE (\"users\".\"id\" IN ())")
       #expect(try database.run(renderer.render(query)).isEmpty)
     }
 
@@ -888,7 +896,7 @@
       let query = user.select([user.email, post.title]).leftJoin(post, on: user.id == post.userId)
 
       #expect(
-        renderer.render(query)
+        try renderer.render(query)
           == "SELECT \"u\".\"email\", \"p\".\"title\" FROM \"users\" AS \"u\" LEFT JOIN \"posts\" AS \"p\" ON (\"u\".\"id\" = \"p\".\"user_id\")"
       )
       #expect(
@@ -925,7 +933,7 @@
       }
 
       #expect(
-        renderer.render(query)
+        try renderer.render(query)
           == "SELECT \"employees\".\"name\", \"m\".\"name\" FROM \"employees\" INNER JOIN \"employees\" AS \"m\" ON (\"employees\".\"manager_id\" = \"m\".\"id\")"
       )
       #expect(try database.run(renderer.render(query)) == [["Bob", "Ada"], ["Cy", "Ada"]])

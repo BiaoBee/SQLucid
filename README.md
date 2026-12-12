@@ -173,7 +173,7 @@ let query = Query {
   }
 }
 
-let sql = SQLRenderer().render(query)
+let sql = try SQLRenderer().render(query)
 ```
 
 ```sql
@@ -302,7 +302,7 @@ let users = TableSchema(
   ifNotExists: true
 )
 
-let sql = SQLRenderer().renderCreateTable(users)
+let sql = try SQLRenderer().renderCreateTable(users)
 ```
 
 Rendered SQL:
@@ -408,9 +408,30 @@ let clear = User.update(where: User.id == 1) {
 
 Setting a `NOT NULL` column to nil is a compile error. So is a value of the wrong type, which reports the column and its type, such as `'name' is a column of type String`, and a column of another table, such as `.title("x")` in a `User.insert`.
 
-A `Double` that is infinite renders as `9e999` or `-9e999`, which SQLite reads as infinity. NaN stops, since SQLite would store it as `NULL`.
+A `Double` that is infinite renders as `9e999` or `-9e999`, which SQLite reads as infinity. NaN makes rendering throw, since SQLite would store it as `NULL`.
 
-Building an insert, update or upsert stops on mistakes SQLite would accept silently, or reject only when it runs the statement: a column set twice, and a value that reads another table or alias. So does a block with every line skipped by its `if`s, an insert of no rows, and a multi-row insert whose rows set different columns.
+Some mistakes depend on values, so the types can't catch them. Rendering an insert, update or upsert throws `SQLRenderError` on these, and the caller decides what to do:
+
+- a block with every line skipped by its `if`s
+- an insert of no rows, from an empty sequence
+- a multi-row insert whose rows set different columns
+- a column set twice
+- a value that reads another table or alias, such as `.name(Post.title)` in an update of `users`
+
+SQLite would accept the first and the column set twice silently, and reject the rest only when it runs the statement. An update with only optional values, for example, has nothing to do when they are all nil:
+
+```swift
+let update = User.update(where: User.id == 1) {
+  if let nickname { .name(nickname) }
+  if let bio { .notes(bio) }
+}
+do {
+  let sql = try SQLRenderer().render(update)
+  // run sql
+} catch SQLRenderError.noColumnSet {
+  // nothing to update
+}
+```
 
 ### Delete
 
@@ -444,12 +465,15 @@ let upsert = User
 ```swift
 let renderer = SQLRenderer()
 
-renderer.render(query)
-renderer.renderCreateTable(User.schema)
-renderer.render(.dropTable(name: "users", ifExists: true))
-renderer.render(insert)            // or render(.insert(insert)), as a DMLStatement
-renderer.render(User.name.upper()) // a column or expression on its own: UPPER("users"."name")
+try renderer.render(query)
+try renderer.renderCreateTable(User.schema)
+try renderer.render(.dropTable(name: "users", ifExists: true))
+try renderer.render(insert)            // or render(.insert(insert)), as a DMLStatement
+try renderer.render(User.name.upper()) // a column or expression on its own: UPPER("users"."name")
+renderer.renderDropTable(name: "users") // can't fail, so no try
 ```
+
+Rendering throws `SQLRenderError` when a statement's values make it invalid, such as NaN or a block whose lines were all skipped: see [Update](#update). `renderDropTable`, `renderDropIndex`, `renderCreateIndex` and `render` of an `insertDefaultValues()` statement can't fail, so they don't throw. A statement only the internal API or a hand-written schema can get wrong, such as a `CREATE TABLE` with no columns, still stops the app.
 
 The current renderer is SQLite-focused:
 
@@ -459,7 +483,7 @@ The current renderer is SQLite-focused:
 
 ## Testing
 
-The project is backed by focused API-shape and SQL rendering tests in [Tests/SQLTests](Tests/SQLTests), and macro expansion tests in [Tests/SQLMacrosPluginTests](Tests/SQLMacrosPluginTests). Exit tests check that building a statement stops, and with which message, on mistakes the types can't catch. Execution tests run the rendered SQL against SQLite.
+The project is backed by focused API-shape and SQL rendering tests in [Tests/SQLTests](Tests/SQLTests), and macro expansion tests in [Tests/SQLMacrosPluginTests](Tests/SQLMacrosPluginTests). Tests check that rendering throws `SQLRenderError` on mistakes that depend on values, and exit tests that the safety nets for the internal API stop, with their message. Execution tests run the rendered SQL against SQLite.
 
 Run the suite with:
 

@@ -20,7 +20,7 @@ struct DDLTests {
       ifNotExists: true
     )
 
-    let rendered = SQLRenderer().renderCreateTable(users)
+    let rendered = try SQLRenderer().renderCreateTable(users)
 
     #expect(
       rendered
@@ -39,7 +39,7 @@ struct DDLTests {
       primaryKey: ["user_id", "role"]
     )
 
-    let rendered = SQLRenderer().renderCreateTable(memberships)
+    let rendered = try SQLRenderer().renderCreateTable(memberships)
 
     #expect(
       rendered
@@ -50,9 +50,10 @@ struct DDLTests {
   @Test("DROP TABLE statements render correctly")
   func testDropTableStatements() async throws {
     #expect(
-      SQLRenderer().render(.dropTable(name: "users", ifExists: false)) == "DROP TABLE \"users\"")
+      try SQLRenderer().render(.dropTable(name: "users", ifExists: false)) == "DROP TABLE \"users\""
+    )
     #expect(
-      SQLRenderer().render(.dropTable(name: "users", ifExists: true))
+      try SQLRenderer().render(.dropTable(name: "users", ifExists: true))
         == "DROP TABLE IF EXISTS \"users\"")
   }
 
@@ -80,15 +81,15 @@ struct DDLTests {
     )
 
     #expect(
-      SQLRenderer().render(.createIndex(uniqueIndex))
+      try SQLRenderer().render(.createIndex(uniqueIndex))
         == "CREATE UNIQUE INDEX IF NOT EXISTS \"idx_users_email\" ON \"users\" (\"email\")"
     )
     #expect(
-      SQLRenderer().render(.createIndex(regularIndex))
+      try SQLRenderer().render(.createIndex(regularIndex))
         == "CREATE INDEX \"idx_users_name\" ON \"users\" (\"name\", \"id\")"
     )
     #expect(
-      SQLRenderer().render(.dropIndex(name: "idx_users_email", ifExists: true))
+      try SQLRenderer().render(.dropIndex(name: "idx_users_email", ifExists: true))
         == "DROP INDEX IF EXISTS \"idx_users_email\""
     )
   }
@@ -108,19 +109,19 @@ struct DDLTests {
     let addAge = users.addColumn(Column<Int?>(name: "age").default(18))
 
     #expect(
-      SQLRenderer().render(users.rename(to: "accounts"))
+      try SQLRenderer().render(users.rename(to: "accounts"))
         == "ALTER TABLE \"users\" RENAME TO \"accounts\""
     )
     #expect(
-      SQLRenderer().render(users.renameColumn("name", to: "full_name"))
+      try SQLRenderer().render(users.renameColumn("name", to: "full_name"))
         == "ALTER TABLE \"users\" RENAME COLUMN \"name\" TO \"full_name\""
     )
     #expect(
-      SQLRenderer().render(addEmail)
+      try SQLRenderer().render(addEmail)
         == "ALTER TABLE \"users\" ADD COLUMN \"email\" TEXT NOT NULL DEFAULT ''"
     )
     #expect(
-      SQLRenderer().render(addAge)
+      try SQLRenderer().render(addAge)
         == "ALTER TABLE \"users\" ADD COLUMN \"age\" INTEGER DEFAULT 18"
     )
   }

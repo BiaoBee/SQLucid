@@ -24,7 +24,7 @@ typealias FoundationExpression = Expression<Int, Int>
 @Suite("Public API")
 struct PublicAPITests {
   @Test("Queries can be written with public names, alongside Foundation")
-  func testPublicExpressions() {
+  func testPublicExpressions() throws {
     let condition: SQLExpression<Bool> =
       (PublicAPIAccount.name.upper() == "A") && PublicAPIAccount.active
     let query = Query {
@@ -37,39 +37,41 @@ struct PublicAPITests {
     }
 
     #expect(
-      SQLRenderer().render(query)
+      try SQLRenderer().render(query)
         == "SELECT \"accounts\".\"id\", COUNT(*) FROM \"accounts\" WHERE ((UPPER(\"accounts\".\"name\") = 'A') AND \"accounts\".\"active\")"
     )
   }
 
   @Test("Expressions can be rendered on their own")
-  func testRenderingAnExpression() {
-    #expect(SQLRenderer().render(PublicAPIAccount.name.lower()) == "LOWER(\"accounts\".\"name\")")
+  func testRenderingAnExpression() throws {
+    #expect(
+      try SQLRenderer().render(PublicAPIAccount.name.lower()) == "LOWER(\"accounts\".\"name\")")
   }
 
   @Test("Indexes and conflict targets name the table's columns with a leading dot")
-  func testLeadingDotColumns() {
+  func testLeadingDotColumns() throws {
     let renderer = SQLRenderer()
 
     #expect(
-      renderer.render(
+      try renderer.render(
         .createIndex(
           PublicAPIAccount.index(
             name: "accounts_name", columns: .name, isUnique: true, ifNotExists: true)))
         == "CREATE UNIQUE INDEX IF NOT EXISTS \"accounts_name\" ON \"accounts\" (\"name\")")
     #expect(
-      renderer.render(.createIndex(PublicAPIAccount.index(name: "a", columns: .name, .active)))
+      try renderer.render(.createIndex(PublicAPIAccount.index(name: "a", columns: .name, .active)))
         == "CREATE INDEX \"a\" ON \"accounts\" (\"name\", \"active\")")
     #expect(
-      renderer.render(PublicAPIAccount.insert { .id(1) }.onConflictDoNothing(columns: .id, .name))
+      try renderer.render(
+        PublicAPIAccount.insert { .id(1) }.onConflictDoNothing(columns: .id, .name))
         == "INSERT INTO \"accounts\" (\"id\") VALUES (1) ON CONFLICT (\"id\", \"name\") DO NOTHING")
     #expect(
-      renderer.render(PublicAPIAccount.insert { .id(1) }.onConflictUpdate { .name("x") })
+      try renderer.render(PublicAPIAccount.insert { .id(1) }.onConflictUpdate { .name("x") })
         == "INSERT INTO \"accounts\" (\"id\") VALUES (1) ON CONFLICT DO UPDATE SET \"name\" = 'x'")
   }
 
   @Test("Writes are .column(…) lines, for one row, many rows, updates, upserts and deletes")
-  func testPublicWrites() {
+  func testPublicWrites() throws {
     let nickname: String? = nil
     let single = PublicAPIAccount.insert {
       .id(1)
@@ -96,17 +98,18 @@ struct PublicAPITests {
     let renderer = SQLRenderer()
 
     #expect(
-      renderer.render(single) == "INSERT INTO \"accounts\" (\"id\", \"name\") VALUES (1, 'Ada')")
+      try renderer.render(single) == "INSERT INTO \"accounts\" (\"id\", \"name\") VALUES (1, 'Ada')"
+    )
     #expect(
-      renderer.render(many)
+      try renderer.render(many)
         == "INSERT INTO \"accounts\" (\"id\", \"name\", \"active\") VALUES (2, 'Bob', TRUE), (3, 'Cy', TRUE) ON CONFLICT (\"id\") DO UPDATE SET \"name\" = excluded.\"name\""
     )
     #expect(
-      renderer.render(update)
+      try renderer.render(update)
         == "UPDATE \"accounts\" SET \"name\" = UPPER(\"accounts\".\"name\"), \"active\" = (\"accounts\".\"id\" > 1) WHERE (\"accounts\".\"id\" = 1)"
     )
     #expect(
-      renderer.render(
+      try renderer.render(
         .delete(PublicAPIAccount.delete(where: PublicAPIAccount.active == false)))
         == "DELETE FROM \"accounts\" WHERE (\"accounts\".\"active\" = FALSE)")
   }

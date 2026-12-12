@@ -2,14 +2,15 @@ import Testing
 
 @testable import SQL
 
-/// Statements SQLite would reject stop at the point they are rendered instead of producing
-/// invalid SQL.
+/// Statements SQLite would reject stop, or throw, at the point they are rendered instead of
+/// producing invalid SQL. Those only the internal API or a hand-written schema can build stop;
+/// those that can depend on values throw `SQLRenderError`.
 @Suite("Renderer preconditions")
 struct RendererPreconditionTests {
   @Test("CREATE TABLE without columns stops")
   func testCreateTableWithoutColumns() async {
     await #expect(processExitsWith: .failure) {
-      _ = SQLRenderer().renderCreateTable(TableSchema(name: "t", columns: []))
+      _ = try? SQLRenderer().renderCreateTable(TableSchema(name: "t", columns: []))
     }
   }
 
@@ -18,7 +19,7 @@ struct RendererPreconditionTests {
     await #expect(processExitsWith: .failure) {
       let schema = TableSchema(
         name: "t", columns: [Column<Int>(name: "a")], primaryKey: ["nope"])
-      _ = SQLRenderer().renderCreateTable(schema)
+      _ = try? SQLRenderer().renderCreateTable(schema)
     }
   }
 
@@ -27,7 +28,7 @@ struct RendererPreconditionTests {
     await #expect(processExitsWith: .failure) {
       let schema = TableSchema(
         name: "t", columns: [Column<Int?>(name: "a")], primaryKey: ["a"])
-      _ = SQLRenderer().renderCreateTable(schema)
+      _ = try? SQLRenderer().renderCreateTable(schema)
     }
   }
 
@@ -48,62 +49,52 @@ struct RendererPreconditionTests {
     expectStopMessage(result, "CREATE INDEX on 't' names 'other.a'")
   }
 
-  @Test("INSERT without rows stops")
-  func testInsertWithoutRows() async {
-    await #expect(processExitsWith: .failure) {
-      let schema = TableSchema(name: "t", columns: [Column<Int>(name: "a")])
-      _ = SQLRenderer().render(
-        InsertStatement<Void>(table: schema, columns: ["a"], rows: []))
+  @Test("INSERT without rows throws")
+  func testInsertWithoutRows() throws {
+    let schema = TableSchema(name: "t", columns: [Column<Int>(name: "a")])
+    #expect(throws: SQLRenderError.noRows) {
+      try SQLRenderer().render(InsertStatement<Void>(table: schema, rows: []))
     }
   }
 
-  @Test("INSERT without columns stops")
-  func testInsertWithoutColumns() async {
-    await #expect(processExitsWith: .failure) {
-      let schema = TableSchema(name: "t", columns: [Column<Int>(name: "a")])
-      _ = SQLRenderer().render(InsertStatement<Void>(table: schema, columns: [], rows: [[]]))
+  @Test("INSERT of a row without columns throws")
+  func testInsertWithoutColumns() throws {
+    let schema = TableSchema(name: "t", columns: [Column<Int>(name: "a")])
+    #expect(throws: SQLRenderError.noColumnSet(clause: "INSERT row 1")) {
+      try SQLRenderer().render(InsertStatement<Void>(table: schema, rows: [[]]))
     }
   }
 
-  @Test("INSERT with a row of the wrong width stops")
-  func testInsertRowWidthMismatch() async {
-    await #expect(processExitsWith: .failure) {
-      let schema = TableSchema(name: "t", columns: [Column<Int>(name: "a")])
-      _ = SQLRenderer().render(
-        InsertStatement<Void>(table: schema, columns: ["a", "b"], rows: [[.integer(1)]]))
+  @Test("NaN throws, since SQLite would store NULL")
+  func testNaN() throws {
+    let d = Column<Double>(name: "d")
+    let error = #expect(throws: SQLRenderError.notANumber) {
+      try SQLRenderer().render(TableSchema(name: "t", columns: [d]).insert { d.set(.nan) })
     }
+    #expect(error?.description == "SQLite can't store NaN: it would become NULL")
   }
 
-  @Test("NaN stops, since SQLite would store NULL")
-  func testNaN() async {
-    let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
-      let d = Column<Double>(name: "d")
-      _ = SQLRenderer().render(TableSchema(name: "t", columns: [d]).insert { d.set(.nan) })
-    }
-    expectStopMessage(result, "SQLite can't store NaN")
-  }
-
-  @Test("ADD COLUMN with UNIQUE stops")
-  func testAddUniqueColumn() async {
-    await #expect(processExitsWith: .failure) {
-      let schema = TableSchema(name: "t", columns: [Column<Int>(name: "a")])
-      _ = SQLRenderer().render(schema.addColumn(Column<Int>(name: "b").unique(), default: 0))
+  @Test("ADD COLUMN with UNIQUE throws")
+  func testAddUniqueColumn() throws {
+    let schema = TableSchema(name: "t", columns: [Column<Int>(name: "a")])
+    #expect(throws: SQLRenderError.uniqueColumnAdded(column: "b")) {
+      try SQLRenderer().render(schema.addColumn(Column<Int>(name: "b").unique(), default: 0))
     }
   }
 
   @Test("ADD COLUMN with NOT NULL and no default stops")
   func testAddNotNullColumnWithoutDefault() async {
     await #expect(processExitsWith: .failure) {
-      _ = SQLRenderer().render(
+      _ = try? SQLRenderer().render(
         AlterTableStatement(tableName: "t", operation: .addColumn(Column<Int>(name: "b"))))
     }
   }
 
-  @Test("UPDATE without assignments stops when rendered")
-  func testRenderUpdateWithoutAssignments() async {
-    await #expect(processExitsWith: .failure) {
-      let schema = TableSchema(name: "t", columns: [Column<Int>(name: "a")])
-      _ = SQLRenderer().render(UpdateStatement(table: schema, assignments: []))
+  @Test("UPDATE without assignments throws")
+  func testRenderUpdateWithoutAssignments() throws {
+    let schema = TableSchema(name: "t", columns: [Column<Int>(name: "a")])
+    #expect(throws: SQLRenderError.noColumnSet(clause: "UPDATE")) {
+      try SQLRenderer().render(UpdateStatement(table: schema, assignments: []))
     }
   }
 }

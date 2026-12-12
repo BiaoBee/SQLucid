@@ -3,42 +3,46 @@ import Testing
 @testable import SQL
 
 /// Inserts, updates and upserts that SQLite would reject, or accept silently although they are
-/// mistakes, stop when they are built. Each test checks the message, so it can't pass because a
-/// different precondition fired.
+/// mistakes. Those that can depend on values, such as lines skipped by `if`, throw
+/// `SQLRenderError` when rendered. Those only the internal untyped writes can make stop when they
+/// are built, and each of those tests checks the message, so it can't pass because a different
+/// precondition fired.
 @Suite("Write preconditions")
 struct WritePreconditionTests {
-  @Test("An insert whose lines are all skipped stops")
-  func testInsertAllSkipped() async {
-    let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
-      let a = Column<Int>(name: "a")
-      let flag = false
-      _ = TableSchema(name: "t", columns: [a]).insert {
-        if flag { a.set(1) }
-      }
+  @Test("An insert whose lines are all skipped throws when rendered")
+  func testInsertAllSkipped() throws {
+    let a = Column<Int>(name: "a")
+    let flag = false
+    let insert = TableSchema(name: "t", columns: [a]).insert {
+      if flag { a.set(1) }
     }
-    expectStopMessage(result, "INSERT row 1 sets no column")
+    let error = #expect(throws: SQLRenderError.noColumnSet(clause: "INSERT row 1")) {
+      try SQLRenderer().render(insert)
+    }
+    #expect(error?.description.hasPrefix("INSERT row 1 sets no column") == true)
   }
 
-  @Test("A multi-row insert of an empty sequence stops")
-  func testInsertEmptySequence() async {
-    let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
-      let a = Column<Int>(name: "a")
-      _ = TableSchema(name: "t", columns: [a]).insert([Int]()) { a.set($0) }
-    }
-    expectStopMessage(result, "INSERT needs at least one row")
+  @Test("A multi-row insert of an empty sequence throws when rendered")
+  func testInsertEmptySequence() throws {
+    let a = Column<Int>(name: "a")
+    let insert = TableSchema(name: "t", columns: [a]).insert([Int]()) { a.set($0) }
+    #expect(throws: SQLRenderError.noRows) { try SQLRenderer().render(insert) }
   }
 
-  @Test("A multi-row insert whose rows set different columns stops")
-  func testInsertRowsWithDifferentColumns() async {
-    let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
-      let a = Column<Int>(name: "a")
-      let b = Column<Int?>(name: "b")
-      _ = TableSchema(name: "t", columns: [a, b]).insert([1, 2]) { value in
-        a.set(value)
-        if value == 2 { b.set(value) }
-      }
+  @Test("A multi-row insert whose rows set different columns throws when rendered")
+  func testInsertRowsWithDifferentColumns() throws {
+    let a = Column<Int>(name: "a")
+    let b = Column<Int?>(name: "b")
+    let insert = TableSchema(name: "t", columns: [a, b]).insert([1, 2]) { value in
+      a.set(value)
+      if value == 2 { b.set(value) }
     }
-    expectStopMessage(result, "every row must set the same columns")
+    let error = #expect(
+      throws: SQLRenderError.rowsSetDifferentColumns(row: 2, columns: ["a", "b"], firstRow: ["a"])
+    ) {
+      try SQLRenderer().render(insert)
+    }
+    #expect(error?.description.hasSuffix("every row must set the same columns") == true)
   }
 
   @Test("An insert value from a column or expression stops")
@@ -54,42 +58,45 @@ struct WritePreconditionTests {
     expectStopMessage(result, "INSERT sets 'b' from a column or expression")
   }
 
-  @Test("A column set twice stops in an insert")
-  func testInsertColumnSetTwice() async {
-    let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
-      let a = Column<Int>(name: "a")
-      _ = TableSchema(name: "t", columns: [a]).insert {
-        a.set(1)
-        a.set(2)
-      }
+  @Test("A column set twice throws when an insert is rendered")
+  func testInsertColumnSetTwice() throws {
+    let a = Column<Int>(name: "a")
+    let insert = TableSchema(name: "t", columns: [a]).insert {
+      a.set(1)
+      a.set(2)
     }
-    expectStopMessage(result, "INSERT sets 'a' more than once")
+    let error = #expect(throws: SQLRenderError.columnSetTwice(clause: "INSERT", column: "a")) {
+      try SQLRenderer().render(insert)
+    }
+    #expect(error?.description == "INSERT sets 'a' more than once")
   }
 
-  @Test("A column set twice stops in an update")
-  func testUpdateColumnSetTwice() async {
-    let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
-      let a = Column<Int>(name: "a")
-      _ = TableSchema(name: "t", columns: [a]).update {
-        a.set(1)
-        a.set(2)
-      }
+  @Test("A column set twice throws when an update is rendered")
+  func testUpdateColumnSetTwice() throws {
+    let a = Column<Int>(name: "a")
+    let update = TableSchema(name: "t", columns: [a]).update {
+      a.set(1)
+      a.set(2)
     }
-    expectStopMessage(result, "UPDATE sets 'a' more than once")
+    #expect(throws: SQLRenderError.columnSetTwice(clause: "UPDATE", column: "a")) {
+      try SQLRenderer().render(update)
+    }
   }
 
-  @Test("A column set twice stops in an upsert")
-  func testUpsertColumnSetTwice() async {
-    let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
-      let a = Column<Int>(name: "a")
-      let b = Column<Int>(name: "b")
-      _ = TableSchema(name: "t", columns: [a, b]).insert { a.set(1) }
-        .onConflictUpdate {
-          b.set(1)
-          b.set(2)
-        }
+  @Test("A column set twice throws when an upsert is rendered")
+  func testUpsertColumnSetTwice() throws {
+    let a = Column<Int>(name: "a")
+    let b = Column<Int>(name: "b")
+    let upsert = TableSchema(name: "t", columns: [a, b]).insert { a.set(1) }
+      .onConflictUpdate {
+        b.set(1)
+        b.set(2)
+      }
+    #expect(
+      throws: SQLRenderError.columnSetTwice(clause: "ON CONFLICT DO UPDATE", column: "b")
+    ) {
+      try SQLRenderer().render(upsert)
     }
-    expectStopMessage(result, "ON CONFLICT DO UPDATE sets 'b' more than once")
   }
 
   @Test("Inserting into a column of another table stops, in any row")
@@ -152,14 +159,20 @@ struct WritePreconditionTests {
     expectStopMessage(result, "ON CONFLICT DO UPDATE on 't' sets 'other.b'")
   }
 
-  @Test("An update value read from another table or alias stops")
-  func testUpdateValueFromAnotherTable() async {
-    let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
-      let own = Column<String>(name: "name", table: "t")
-      let aliased = Column<String>(name: "name", table: "u")
-      _ = TableSchema(name: "t", columns: [own]).update { own.set(aliased.upper()) }
+  @Test("An update value read from another table or alias throws when rendered")
+  func testUpdateValueFromAnotherTable() throws {
+    let own = Column<String>(name: "name", table: "t")
+    let aliased = Column<String>(name: "name", table: "u")
+    let update = TableSchema(name: "t", columns: [own]).update { own.set(aliased.upper()) }
+    let error = #expect(
+      throws: SQLRenderError.readsAnotherTable(
+        clause: "UPDATE", table: "t", column: "name", reference: "u.name")
+    ) {
+      try SQLRenderer().render(update)
     }
-    expectStopMessage(result, "UPDATE on 't' sets 'name' from 'u.name'")
+    #expect(
+      error?.description
+        == "UPDATE on 't' sets 'name' from 'u.name', a column of another table or alias")
   }
 
   @Test("excluded outside an upsert stops")
@@ -182,22 +195,21 @@ struct WritePreconditionTests {
     expectStopMessage(result, "excluded is the row inserted into 't'")
   }
 
-  @Test("An update or upsert whose lines are all skipped stops")
-  func testAllSkipped() async {
-    let update = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
-      let a = Column<Int>(name: "a")
-      let flag = false
-      _ = TableSchema(name: "t", columns: [a]).update(where: a > 0) { if flag { a.set(1) } }
+  @Test("An update or upsert whose lines are all skipped throws when rendered")
+  func testAllSkipped() throws {
+    let a = Column<Int>(name: "a")
+    let flag = false
+    let update = TableSchema(name: "t", columns: [a]).update(where: a > 0) { if flag { a.set(1) } }
+    let error = #expect(throws: SQLRenderError.noColumnSet(clause: "UPDATE")) {
+      try SQLRenderer().render(update)
     }
-    expectStopMessage(update, "UPDATE sets no column")
+    #expect(error?.description == "UPDATE sets no column: every line of its block was skipped")
 
-    let upsert = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
-      let a = Column<Int>(name: "a")
-      let flag = false
-      _ = TableSchema(name: "t", columns: [a]).insert { a.set(1) }
-        .onConflictUpdate { if flag { a.set(2) } }
+    let upsert = TableSchema(name: "t", columns: [a]).insert { a.set(1) }
+      .onConflictUpdate { if flag { a.set(2) } }
+    #expect(throws: SQLRenderError.noColumnSet(clause: "ON CONFLICT DO UPDATE")) {
+      try SQLRenderer().render(upsert)
     }
-    expectStopMessage(upsert, "ON CONFLICT DO UPDATE sets no column")
   }
 
   @Test("A conflict target of another table stops")

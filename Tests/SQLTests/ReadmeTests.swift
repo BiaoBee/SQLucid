@@ -41,7 +41,7 @@ struct ReadmeTests {
   private let renderer = SQLRenderer()
 
   @Test("Building Queries")
-  func testQuery() {
+  func testQuery() throws {
     let query = Query {
       SELECT {
         User.id
@@ -55,13 +55,13 @@ struct ReadmeTests {
     }
 
     #expect(
-      renderer.render(query)
+      try renderer.render(query)
         == #"SELECT "users"."id", "users"."name" FROM "users" WHERE (("users"."active" = TRUE) AND ("users"."name" LIKE '%Swift%'))"#
     )
   }
 
   @Test("Conditions: OR inside WHERE")
-  func testOr() {
+  func testOr() throws {
     let query = Query {
       SELECT(*)
       FROM(User.self)
@@ -75,14 +75,14 @@ struct ReadmeTests {
     }
 
     #expect(
-      renderer.render(query).hasSuffix(
+      try renderer.render(query).hasSuffix(
         #"WHERE (("users"."active" = TRUE) AND (("users"."notes" IS NULL) OR ("users"."email" LIKE '%@example.com')))"#
       )
     )
   }
 
   @Test("Joins and aliases: a join")
-  func testJoin() {
+  func testJoin() throws {
     let query = Query {
       SELECT {
         User.name
@@ -94,13 +94,13 @@ struct ReadmeTests {
     }
 
     #expect(
-      renderer.render(query)
+      try renderer.render(query)
         == #"SELECT "users"."name", "posts"."title" FROM "users" INNER JOIN "posts" ON ("users"."id" = "posts"."user_id") WHERE ("posts"."title" LIKE '%Swift%')"#
     )
   }
 
   @Test("Joins and aliases: a self-join")
-  func testSelfJoin() {
+  func testSelfJoin() throws {
     let manager = Employee.as("m")
 
     let query = Query {
@@ -113,13 +113,13 @@ struct ReadmeTests {
     }
 
     #expect(
-      renderer.render(query)
+      try renderer.render(query)
         == #"SELECT "employees"."name", "m"."name" FROM "employees" LEFT JOIN "employees" AS "m" ON ("employees"."manager_id" = "m"."id")"#
     )
   }
 
   @Test("Rendering: a column or expression on its own")
-  func testExpression() {
-    #expect(renderer.render(User.name.upper()) == #"UPPER("users"."name")"#)
+  func testExpression() throws {
+    #expect(try renderer.render(User.name.upper()) == #"UPPER("users"."name")"#)
   }
 }

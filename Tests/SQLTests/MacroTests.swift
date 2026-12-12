@@ -55,13 +55,13 @@ struct MacroTests {
     #expect(User.age.sqlType == .integer)
     #expect(User.notes.sqlType == .text)
 
-    let rendered = SQLRenderer().renderCreateTable(User.schema)
+    let rendered = try SQLRenderer().renderCreateTable(User.schema)
     #expect(
       rendered
         == "CREATE TABLE IF NOT EXISTS \"users\" (\"id\" INTEGER NOT NULL, \"email\" TEXT NOT NULL UNIQUE, \"name\" TEXT NOT NULL DEFAULT 'Anonymous', \"age\" INTEGER, \"active\" INTEGER NOT NULL DEFAULT TRUE, \"notes\" TEXT, PRIMARY KEY (\"id\"))"
     )
 
-    let bookRendered = SQLRenderer().renderCreateTable(Book.schema)
+    let bookRendered = try SQLRenderer().renderCreateTable(Book.schema)
     #expect(
       bookRendered
         == "CREATE TABLE \"book\" (\"id\" INTEGER NOT NULL, \"name\" TEXT NOT NULL, \"isbn_code\" TEXT NOT NULL)"
@@ -74,7 +74,7 @@ struct MacroTests {
       .select([User.id, User.email, User.name])
       .where((User.email.like("%@example.com")) && (User.age.isNull))
 
-    let rendered = SQLRenderer().render(query)
+    let rendered = try SQLRenderer().render(query)
 
     #expect(
       rendered

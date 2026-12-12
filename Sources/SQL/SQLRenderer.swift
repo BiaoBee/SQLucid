@@ -8,13 +8,15 @@
 import Foundation
 
 /// Renders queries and statements as SQLite SQL. Values are written into the SQL as literals.
+/// Rendering throws `SQLRenderError` on mistakes that can depend on values, such as a block whose
+/// lines were all skipped, and stops the app on statements only the internal API can build.
 public struct SQLRenderer {
   public init() {}
 
-  public func render(_ statement: DDLStatement) -> String {
+  public func render(_ statement: DDLStatement) throws -> String {
     switch statement {
     case .createTable(let schema):
-      return renderCreateTable(schema)
+      return try renderCreateTable(schema)
     case .dropTable(let name, let ifExists):
       return renderDropTable(name: name, ifExists: ifExists)
     case .createIndex(let definition):
@@ -22,11 +24,11 @@ public struct SQLRenderer {
     case .dropIndex(let name, let ifExists):
       return renderDropIndex(name: name, ifExists: ifExists)
     case .alterTable(let statement):
-      return render(statement)
+      return try render(statement)
     }
   }
 
-  public func render(_ statement: AlterTableStatement) -> String {
+  public func render(_ statement: AlterTableStatement) throws -> String {
     switch statement.operation {
     case .renameTable(let newName):
       return
@@ -35,30 +37,30 @@ public struct SQLRenderer {
       return
         "ALTER TABLE \(renderIdentifier(statement.tableName)) RENAME COLUMN \(renderIdentifier(oldName)) TO \(renderIdentifier(newName))"
     case .addColumn(let column):
-      precondition(!column.isUnique, "SQLite cannot add a UNIQUE column: '\(column.name)'")
+      guard !column.isUnique else { throw SQLRenderError.uniqueColumnAdded(column: column.name) }
       precondition(
         column.isNullable || column.defaultSQLValue != nil,
         "SQLite cannot add a NOT NULL column without a default: '\(column.name)'"
       )
-      return
-        "ALTER TABLE \(renderIdentifier(statement.tableName)) ADD COLUMN \(renderColumnDefinition(column))"
+      let definition = try renderColumnDefinition(column)
+      return "ALTER TABLE \(renderIdentifier(statement.tableName)) ADD COLUMN \(definition)"
     }
   }
 
-  public func render(_ statement: DMLStatement) -> String {
+  public func render(_ statement: DMLStatement) throws -> String {
     switch statement.kind {
     case .insert(let insertStatement):
-      return render(insertStatement)
+      return try render(insertStatement)
     case .insertDefaultValues(let insertStatement):
       return render(insertStatement)
     case .update(let updateStatement):
-      return render(updateStatement)
+      return try render(updateStatement)
     case .delete(let deleteStatement):
-      return render(deleteStatement)
+      return try render(deleteStatement)
     }
   }
 
-  public func renderCreateTable(_ schema: TableSchema) -> String {
+  public func renderCreateTable(_ schema: TableSchema) throws -> String {
     precondition(!schema.columns.isEmpty, "CREATE TABLE requires at least one column")
     for name in schema.primaryKey {
       guard let column = schema.columns.first(where: { $0.name == name }) else {
@@ -71,7 +73,7 @@ public struct SQLRenderer {
 
     let ifNotExists = schema.ifNotExists ? " IF NOT EXISTS" : ""
 
-    let columnDefinitions = schema.columns.map(renderColumnDefinition).joined(separator: ", ")
+    let columnDefinitions = try schema.columns.map(renderColumnDefinition).joined(separator: ", ")
 
     var parts: [String] = [columnDefinitions]
     if !schema.primaryKey.isEmpty {
@@ -104,81 +106,90 @@ public struct SQLRenderer {
     return "DROP INDEX\(ifExistsToken) \(renderIdentifier(name))"
   }
 
-  public func render<Table>(_ statement: InsertStatement<Table>) -> String {
+  /// Throws `SQLRenderError` when a row sets no column, when rows set different columns, when
+  /// the sequence of a multi-row insert was empty, when a block sets a column twice, and on NaN.
+  public func render<Table>(_ statement: InsertStatement<Table>) throws -> String {
     let base = "\(statement.mode.sqlPrefix) INTO \(renderIdentifier(statement.table.name))"
-    precondition(!statement.columns.isEmpty, "INSERT requires at least one column")
-    precondition(!statement.rows.isEmpty, "INSERT requires at least one row")
-    for row in statement.rows {
-      precondition(
-        row.count == statement.columns.count,
-        "INSERT row has \(row.count) values for \(statement.columns.count) columns"
-      )
+    guard let first = statement.rows.first else { throw SQLRenderError.noRows }
+
+    let columns = first.map(\.column)
+    var rows: [String] = []
+    for (index, row) in statement.rows.enumerated() {
+      // A row that sets nothing is numbered even alone, as `insertDefaultValues()` is the fix.
+      let numbered = row.isEmpty || statement.rows.count > 1
+      try validate(row, of: statement.table, in: numbered ? "INSERT row \(index + 1)" : "INSERT")
+      let byColumn = Dictionary(uniqueKeysWithValues: row.map { ($0.column, $0.value) })
+      guard Set(byColumn.keys) == Set(columns) else {
+        throw SQLRenderError.rowsSetDifferentColumns(
+          row: index + 1, columns: row.map(\.column), firstRow: columns)
+      }
+      let values = try columns.map { try render(byColumn[$0]!) }
+      rows.append("(" + values.joined(separator: ", ") + ")")
     }
 
-    let columns = statement.columns.map(renderIdentifier).joined(separator: ", ")
-    let rows = statement.rows.map { row in
-      "(" + row.map(renderLiteral).joined(separator: ", ") + ")"
-    }.joined(separator: ", ")
-
-    let conflictClause = statement.upsertClause.map(renderUpsertClause) ?? ""
-    return "\(base) (\(columns)) VALUES \(rows)\(conflictClause)"
+    let renderedColumns = columns.map(renderIdentifier).joined(separator: ", ")
+    let conflictClause =
+      try statement.upsertClause.map { try renderUpsertClause($0, of: statement.table) } ?? ""
+    return "\(base) (\(renderedColumns)) VALUES \(rows.joined(separator: ", "))\(conflictClause)"
   }
 
   public func render(_ statement: InsertDefaultValuesStatement) -> String {
     "\(statement.mode.sqlPrefix) INTO \(renderIdentifier(statement.table.name)) DEFAULT VALUES"
   }
 
-  public func render(_ statement: UpdateStatement) -> String {
-    precondition(!statement.assignments.isEmpty, "UPDATE requires at least one assignment")
+  /// Throws `SQLRenderError` when the block sets no column or a column twice, when a value reads
+  /// another table or alias, and on NaN.
+  public func render(_ statement: UpdateStatement) throws -> String {
+    try validate(statement.assignments, of: statement.table, in: "UPDATE")
 
-    let assignments = statement.assignments.map { assignment in
-      "\(renderIdentifier(assignment.column)) = \(render(assignment.value))"
+    let assignments = try statement.assignments.map { assignment in
+      try "\(renderIdentifier(assignment.column)) = \(render(assignment.value))"
     }.joined(separator: ", ")
 
     var sql =
       "\(statement.mode.sqlPrefix) \(renderIdentifier(statement.table.name)) SET \(assignments)"
 
     if let whereClause = statement.whereClause {
-      sql += " WHERE \(render(whereClause))"
+      sql += try " WHERE \(render(whereClause))"
     }
 
     return sql
   }
 
-  public func render(_ statement: DeleteStatement) -> String {
+  public func render(_ statement: DeleteStatement) throws -> String {
     var sql = "DELETE FROM \(renderIdentifier(statement.table.name))"
 
     if let whereClause = statement.whereClause {
-      sql += " WHERE \(render(whereClause))"
+      sql += try " WHERE \(render(whereClause))"
     }
 
     return sql
   }
 
-  public func render(_ query: Query) -> String {
+  public func render(_ query: Query) throws -> String {
     let columns =
-      query.selectedItems.isEmpty
+      try query.selectedItems.isEmpty
       ? "*"
       : query.selectedItems.map(render).joined(separator: ", ")
 
     var sql = "SELECT \(columns) FROM \(renderTableSource(query.from))"
 
     for join in query.joins {
-      sql += " \(join.kind.sqlToken) \(renderTableSource(join.source)) ON \(render(join.on))"
+      sql += try " \(join.kind.sqlToken) \(renderTableSource(join.source)) ON \(render(join.on))"
     }
 
     if let whereClause = query.whereClause {
-      sql += " WHERE \(render(whereClause))"
+      sql += try " WHERE \(render(whereClause))"
     }
 
     return sql
   }
 
-  public func render(_ selectable: some Selectable) -> String {
-    render(selectable.node)
+  public func render(_ selectable: some Selectable) throws -> String {
+    try render(selectable.node)
   }
 
-  func render(_ expression: Expression) -> String {
+  func render(_ expression: Expression) throws -> String {
     switch expression {
     case .column(let name):
       return renderIdentifier(name)
@@ -187,29 +198,29 @@ public struct SQLRenderer {
     case .excludedColumn(let reference):
       return "excluded.\(renderIdentifier(reference.name))"
     case .literal(let value):
-      return renderLiteral(value)
+      return try renderLiteral(value)
     case .functionCall(let call):
-      return renderFunctionCall(call)
+      return try renderFunctionCall(call)
     case .comparison(let op, let lhs, let rhs):
-      return "(\(render(lhs)) \(op.sqlToken) \(render(rhs)))"
+      return try "(\(render(lhs)) \(op.sqlToken) \(render(rhs)))"
     case .patternMatch(let op, let lhs, let rhs):
-      return "(\(render(lhs)) \(op.sqlToken) \(render(rhs)))"
+      return try "(\(render(lhs)) \(op.sqlToken) \(render(rhs)))"
     case .membership(let op, let lhs, let values):
-      let renderedValues = values.map(render).joined(separator: ", ")
-      return "(\(render(lhs)) \(op.sqlTokens) (\(renderedValues)))"
+      let renderedValues = try values.map(render).joined(separator: ", ")
+      return try "(\(render(lhs)) \(op.sqlTokens) (\(renderedValues)))"
     case .between(let expression, let lower, let upper, let negated):
       let token = negated ? "NOT BETWEEN" : "BETWEEN"
-      return "(\(render(expression)) \(token) \(render(lower)) AND \(render(upper)))"
+      return try "(\(render(expression)) \(token) \(render(lower)) AND \(render(upper)))"
     case .isNull(let expression):
-      return "(\(render(expression)) IS NULL)"
+      return try "(\(render(expression)) IS NULL)"
     case .isNotNull(let expression):
-      return "(\(render(expression)) IS NOT NULL)"
+      return try "(\(render(expression)) IS NOT NULL)"
     case .not(let expression):
-      return "(NOT \(render(expression)))"
+      return try "(NOT \(render(expression)))"
     case .and(let lhs, let rhs):
-      return "(\(render(lhs)) AND \(render(rhs)))"
+      return try "(\(render(lhs)) AND \(render(rhs)))"
     case .or(let lhs, let rhs):
-      return "(\(render(lhs)) OR \(render(rhs)))"
+      return try "(\(render(lhs)) OR \(render(rhs)))"
     }
   }
 
@@ -235,21 +246,21 @@ public struct SQLRenderer {
     return renderIdentifier(reference.name)
   }
 
-  private func renderFunctionCall(_ call: SQLFunctionCall) -> String {
-    let renderedArguments = call.arguments.map(renderFunctionArgument).joined(separator: ", ")
+  private func renderFunctionCall(_ call: SQLFunctionCall) throws -> String {
+    let renderedArguments = try call.arguments.map(renderFunctionArgument).joined(separator: ", ")
     return "\(call.name.sqlName)(\(renderedArguments))"
   }
 
-  private func renderFunctionArgument(_ argument: SQLFunctionArgument) -> String {
+  private func renderFunctionArgument(_ argument: SQLFunctionArgument) throws -> String {
     switch argument {
     case .expression(let expression):
-      return render(expression)
+      return try render(expression)
     case .star:
       return "*"
     }
   }
 
-  private func renderUpsertClause(_ clause: UpsertClause) -> String {
+  private func renderUpsertClause(_ clause: UpsertClause, of table: TableSchema) throws -> String {
     let conflictTarget =
       clause.conflictColumns.map { columns in
         "(\(columns.map(renderIdentifier).joined(separator: ", ")))"
@@ -259,16 +270,16 @@ public struct SQLRenderer {
     case .doNothing:
       return " ON CONFLICT\(conflictTarget.isEmpty ? "" : " \(conflictTarget)") DO NOTHING"
     case .update(let assignments):
-      precondition(!assignments.isEmpty, "ON CONFLICT DO UPDATE requires at least one assignment")
-      let renderedAssignments = assignments.map { assignment in
-        "\(renderIdentifier(assignment.column)) = \(render(assignment.value))"
+      try validate(assignments, of: table, in: "ON CONFLICT DO UPDATE")
+      let renderedAssignments = try assignments.map { assignment in
+        try "\(renderIdentifier(assignment.column)) = \(render(assignment.value))"
       }.joined(separator: ", ")
       return
         " ON CONFLICT\(conflictTarget.isEmpty ? "" : " \(conflictTarget)") DO UPDATE SET \(renderedAssignments)"
     }
   }
 
-  private func renderColumnDefinition(_ column: any ColumnRepresentable) -> String {
+  private func renderColumnDefinition(_ column: any ColumnRepresentable) throws -> String {
     var parts: [String] = [renderIdentifier(column.name), column.sqlType.sqliteTypeName]
 
     if !column.isNullable {
@@ -280,20 +291,20 @@ public struct SQLRenderer {
     }
 
     if let defaultValue = column.defaultSQLValue {
-      parts.append("DEFAULT \(renderLiteral(defaultValue))")
+      try parts.append("DEFAULT \(renderLiteral(defaultValue))")
     }
 
     return parts.joined(separator: " ")
   }
 
-  private func renderLiteral(_ literal: SQLValue) -> String {
+  private func renderLiteral(_ literal: SQLValue) throws -> String {
     switch literal {
     case .integer(let value):
       return String(value)
     case .double(let value):
       // SQLite has no literal for infinity, but reads a number too large for a double as one. It
       // stores NaN as NULL, which would lose the value without an error.
-      precondition(!value.isNaN, "SQLite can't store NaN: it would become NULL")
+      guard !value.isNaN else { throw SQLRenderError.notANumber }
       if value.isInfinite {
         return value < 0 ? "-9e999" : "9e999"
       }

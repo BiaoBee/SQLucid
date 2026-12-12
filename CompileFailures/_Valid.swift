@@ -3,8 +3,8 @@
 
 import SQL
 
-func valid() {
-  _ = SQLRenderer().render(
+func valid() throws {
+  _ = try SQLRenderer().render(
     Query {
       SELECT {
         User.id
@@ -95,7 +95,7 @@ func valid() {
     .email(nil)
   }
   _ = User.insert { .id(1).name("Ada") }
-  _ = SQLRenderer().render(.insert(User.insertDefaultValues()))
+  _ = try SQLRenderer().render(.insert(User.insertDefaultValues()))
   _ = SQLRenderer().render(User.insertDefaultValues(mode: .orIgnore))
   _ = User.index(name: "i", columns: .name)
   _ = User.index(name: "i", columns: .name, .email, isUnique: true)

@@ -26,7 +26,7 @@ struct QueryDSLTests {
   private let renderer = SQLRenderer()
 
   @Test("The design's target query renders every clause in order")
-  func testTargetQuery() {
+  func testTargetQuery() throws {
     let post = Post.as("p")
     let search: String? = "A%"
 
@@ -46,21 +46,21 @@ struct QueryDSLTests {
     }
 
     #expect(
-      renderer.render(query)
+      try renderer.render(query)
         == #"SELECT "users"."id", UPPER("users"."name"), "p"."title" FROM "users" INNER JOIN "posts" AS "p" ON ("users"."id" = "p"."user_id") WHERE ((("users"."active" = TRUE) AND ("users"."email" IS NOT NULL)) AND ("users"."name" LIKE 'A%'))"#
     )
   }
 
   @Test("SELECT(*) selects every column, and COUNT(*) counts rows")
-  func testStar() {
+  func testStar() throws {
     #expect(
-      renderer.render(
+      try renderer.render(
         Query {
           SELECT(*)
           FROM(User.self)
         }) == #"SELECT * FROM "users""#)
     #expect(
-      renderer.render(
+      try renderer.render(
         Query {
           SELECT { COUNT(*) }
           FROM(User.as("u"))
@@ -69,7 +69,7 @@ struct QueryDSLTests {
   }
 
   @Test("A WHERE whose lines are all skipped is left out")
-  func testSkippedWhere() {
+  func testSkippedWhere() throws {
     let search: String? = nil
     let ids: [Int] = []
 
@@ -82,11 +82,11 @@ struct QueryDSLTests {
       }
     }
 
-    #expect(renderer.render(query) == #"SELECT "users"."id" FROM "users""#)
+    #expect(try renderer.render(query) == #"SELECT "users"."id" FROM "users""#)
   }
 
   @Test("if/else, switch and for each contribute their lines")
-  func testControlFlow() {
+  func testControlFlow() throws {
     func query(admin: Bool, ids: [Int]) -> Query {
       Query {
         SELECT { User.id }
@@ -107,17 +107,17 @@ struct QueryDSLTests {
     }
 
     #expect(
-      renderer.render(query(admin: true, ids: []))
+      try renderer.render(query(admin: true, ids: []))
         == #"SELECT "users"."id" FROM "users" WHERE (("users"."active" = TRUE) AND ("users"."email" IS NULL))"#
     )
     #expect(
-      renderer.render(query(admin: false, ids: [1, 2]))
+      try renderer.render(query(admin: false, ids: [1, 2]))
         == #"SELECT "users"."id" FROM "users" WHERE (((("users"."id" > 0) AND ("users"."email" IS NOT NULL)) AND ("users"."id" <> 1)) AND ("users"."id" <> 2))"#
     )
   }
 
   @Test("OR joins its lines with OR, and NOT negates its lines joined with AND")
-  func testGroups() {
+  func testGroups() throws {
     let query = Query {
       SELECT { User.id }
       FROM(User.self)
@@ -135,13 +135,13 @@ struct QueryDSLTests {
     }
 
     #expect(
-      renderer.render(query)
+      try renderer.render(query)
         == #"SELECT "users"."id" FROM "users" WHERE ((("users"."active" = TRUE) AND (("users"."email" IS NULL) OR ("users"."email" LIKE '%@example.com'))) AND (NOT (("users"."id" = 1) AND ("users"."name" = 'x'))))"#
     )
   }
 
   @Test("Groups nest, and if/else picks the lines of one branch")
-  func testNestedGroups() {
+  func testNestedGroups() throws {
     func query(strict: Bool) -> Query {
       Query {
         SELECT { User.id }
@@ -160,11 +160,11 @@ struct QueryDSLTests {
     }
 
     #expect(
-      renderer.render(query(strict: true))
+      try renderer.render(query(strict: true))
         == #"SELECT "users"."id" FROM "users" WHERE (("users"."active" = TRUE) OR (NOT ("users"."email" IS NULL)))"#
     )
     #expect(
-      renderer.render(query(strict: false))
+      try renderer.render(query(strict: false))
         == #"SELECT "users"."id" FROM "users" WHERE (("users"."id" > 0) OR (NOT ("users"."email" IS NULL)))"#
     )
   }
@@ -172,12 +172,13 @@ struct QueryDSLTests {
   @Test(
     "A group whose lines are all skipped means what SQL means: OR is FALSE, NOT of no lines is FALSE"
   )
-  func testSkippedGroups() {
+  func testSkippedGroups() throws {
     let names: [String] = []
     let banned: String? = nil
 
-    func render(@PredicateBuilder _ conditions: () -> PredicateBuilder.Conditions) -> String {
-      renderer.render(
+    func render(@PredicateBuilder _ conditions: () -> PredicateBuilder.Conditions) throws -> String
+    {
+      try renderer.render(
         Query {
           SELECT { User.id }
           FROM(User.self)
@@ -187,31 +188,31 @@ struct QueryDSLTests {
 
     // Like `IN ()`: no alternative matches.
     #expect(
-      render {
+      try render {
         User.active == true
         OR { for name in names { User.name == name } }
       } == #"SELECT "users"."id" FROM "users" WHERE (("users"."active" = TRUE) AND FALSE)"#)
 
     // Like `NOT IN ()`: nothing is excluded.
     #expect(
-      render { NOT { OR { for name in names { User.name == name } } } }
+      try render { NOT { OR { for name in names { User.name == name } } } }
         == #"SELECT "users"."id" FROM "users" WHERE (NOT FALSE)"#)
 
     // The lines of a NOT are joined with AND, which is true when there are none, so NOT is false.
     #expect(
-      render { NOT { if let banned { User.name == banned } } }
+      try render { NOT { if let banned { User.name == banned } } }
         == #"SELECT "users"."id" FROM "users" WHERE FALSE"#)
 
     // Putting the `if` outside makes the whole group optional instead.
     #expect(
-      render {
+      try render {
         User.active == true
         if let banned { NOT { User.name == banned } }
       } == #"SELECT "users"."id" FROM "users" WHERE ("users"."active" = TRUE)"#)
   }
 
   @Test("JOIN and LEFT_JOIN repeat, and their lines are joined with AND")
-  func testJoins() {
+  func testJoins() throws {
     let post = Post.as("p")
 
     let query = Query {
@@ -229,13 +230,13 @@ struct QueryDSLTests {
     }
 
     #expect(
-      renderer.render(query)
+      try renderer.render(query)
         == #"SELECT "users"."name", "posts"."title", "p"."title" FROM "users" INNER JOIN "posts" ON ("users"."id" = "posts"."user_id") LEFT JOIN "posts" AS "p" ON (("users"."id" = "p"."user_id") AND ("p"."id" <> "posts"."id"))"#
     )
   }
 
   @Test("Join blocks take conditions, OR and NOT, and an OR inside one can use if and for")
-  func testJoinConditions() {
+  func testJoinConditions() throws {
     let title: String? = nil
     let ids = [1, 2]
     let post = Post.as("p")
@@ -259,13 +260,13 @@ struct QueryDSLTests {
     }
 
     #expect(
-      renderer.render(query)
+      try renderer.render(query)
         == #"SELECT * FROM "users" INNER JOIN "posts" ON (("users"."id" = "posts"."user_id") AND ("posts"."id" <> 0)) LEFT JOIN "posts" AS "p" ON (("users"."id" = "p"."user_id") AND (((("p"."title" = 'a') OR ("p"."id" = 1)) OR ("p"."id" = 2)) OR (NOT ("p"."id" = 3))))"#
     )
   }
 
   @Test("FROM takes an alias")
-  func testFromAlias() {
+  func testFromAlias() throws {
     let user = User.as("u")
 
     let query = Query {
@@ -275,7 +276,7 @@ struct QueryDSLTests {
     }
 
     #expect(
-      renderer.render(query)
+      try renderer.render(query)
         == #"SELECT "u"."name" FROM "users" AS "u" WHERE "u"."active""#)
   }
 }

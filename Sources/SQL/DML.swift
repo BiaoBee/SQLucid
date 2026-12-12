@@ -61,8 +61,9 @@ public enum UpsertAction: Sendable, Equatable {
 /// `onConflictUpdate` can take the same `.column(…)` lines.
 public struct InsertStatement<Table>: Sendable {
   let table: TableSchema
-  let columns: [String]
-  let rows: [[SQLValue]]
+  /// The lines of each row. Rendering checks them, since `if` can skip some, and lines them up
+  /// as columns and values.
+  let rows: [[ColumnAssignment]]
   let mode: InsertMode
   let upsertClause: UpsertClause?
 
@@ -70,27 +71,23 @@ public struct InsertStatement<Table>: Sendable {
   /// `User.insert { … }`, whose lines take each column's type.
   init(
     table: TableSchema,
-    columns: [String],
-    rows: [[SQLValue]],
+    rows: [[ColumnAssignment]],
     mode: InsertMode = .insert,
     upsertClause: UpsertClause? = nil
   ) {
     self.table = table
-    self.columns = columns
     self.rows = rows
     self.mode = mode
     self.upsertClause = upsertClause
   }
 
   func with(_ upsertClause: UpsertClause) -> InsertStatement {
-    InsertStatement(
-      table: table, columns: columns, rows: rows, mode: mode, upsertClause: upsertClause)
+    InsertStatement(table: table, rows: rows, mode: mode, upsertClause: upsertClause)
   }
 
   /// The same statement, without its table type.
   var untyped: InsertStatement<Void> {
-    InsertStatement<Void>(
-      table: table, columns: columns, rows: rows, mode: mode, upsertClause: upsertClause)
+    InsertStatement<Void>(table: table, rows: rows, mode: mode, upsertClause: upsertClause)
   }
 
   /// On a conflict with any constraint, keeps the existing row.
@@ -160,7 +157,7 @@ extension InsertStatement where Table: SQLWritableTable {
 
   /// On a conflict, updates the existing row, setting a column on each line, as `update` does.
   /// `columns` is the conflict target, as in `onConflictDoNothing`. At least one line must remain
-  /// after `if`, or building the statement stops. To read the row the insert tried to write, take
+  /// after `if`, or rendering the statement throws. To read the row the insert tried to write, take
   /// `old` and `excluded`, as in the other form.
   public func onConflictUpdate(
     columns first: Table.Columns, _ rest: Table.Columns...,
@@ -209,18 +206,15 @@ public struct ColumnAssignment: Sendable, Equatable {
   let value: Expression
 }
 
-/// Stops on assignments that are almost certainly mistakes. SQLite accepts a column set twice,
-/// keeping one of its values, and a target column of another table or alias, which renders
-/// unqualified and would set this table's column of the same name, if it had one. It rejects a
-/// value that reads another table or alias, or `excluded` outside an upsert, but only when it runs
-/// the statement. Table names compare case-insensitively, as in SQLite.
+/// Stops on assignments only the internal untyped writes can make: a target column of another
+/// table or alias, which renders unqualified and would set this table's column of the same name,
+/// and `excluded` outside an upsert or through another table's column. The typed writes can't
+/// make these, so they are bugs, not data. The checks that depend on data, such as a block whose
+/// lines were all skipped, run when the statement is rendered: see `validate`.
 func checkAssignments(
   _ assignments: [ColumnAssignment], of table: TableSchema, in clause: String,
   allowsExcluded: Bool = false
 ) {
-  precondition(
-    !assignments.isEmpty, "\(clause) sets no column: every line of its block was skipped")
-  var seen: Set<String> = []
   for assignment in assignments {
     if let other = assignment.table {
       precondition(
@@ -228,59 +222,18 @@ func checkAssignments(
         "\(clause) on '\(table.name)' sets '\(other).\(assignment.column)', a column of another table or alias"
       )
     }
-    precondition(
-      seen.insert(assignment.column).inserted,
-      "\(clause) sets '\(assignment.column)' more than once")
-    checkValue(
-      assignment.value, of: assignment.column, table: table, clause: clause,
-      allowsExcluded: allowsExcluded)
-  }
-}
-
-/// Stops on a value that reads a column the statement can't see.
-private func checkValue(
-  _ value: Expression, of column: String, table: TableSchema, clause: String,
-  allowsExcluded: Bool
-) {
-  func check(_ node: Expression) {
-    switch node {
-    case .column, .literal:
-      return
-    case .qualifiedColumn(let reference):
-      precondition(
-        reference.table?.lowercased() ?? table.name.lowercased() == table.name.lowercased(),
-        "\(clause) on '\(table.name)' sets '\(column)' from '\(reference.table ?? "").\(reference.name)', a column of another table or alias"
-      )
-    case .excludedColumn(let reference):
+    assignment.value.forEachNode { node in
+      guard case .excludedColumn(let reference) = node else { return }
       precondition(
         allowsExcluded,
-        "\(clause) sets '\(column)' from 'excluded.\(reference.name)': excluded is only readable in onConflictUpdate"
+        "\(clause) sets '\(assignment.column)' from 'excluded.\(reference.name)': excluded is only readable in onConflictUpdate"
       )
       precondition(
         reference.table?.lowercased() ?? table.name.lowercased() == table.name.lowercased(),
-        "\(clause) on '\(table.name)' sets '\(column)' from the excluded '\(reference.table ?? "").\(reference.name)': excluded is the row inserted into '\(table.name)'"
+        "\(clause) on '\(table.name)' sets '\(assignment.column)' from the excluded '\(reference.table ?? "").\(reference.name)': excluded is the row inserted into '\(table.name)'"
       )
-    case .functionCall(let call):
-      for case .expression(let argument) in call.arguments {
-        check(argument)
-      }
-    case .comparison(_, let lhs, let rhs), .patternMatch(_, let lhs, let rhs),
-      .and(let lhs, let rhs), .or(let lhs, let rhs):
-      check(lhs)
-      check(rhs)
-    case .membership(_, let lhs, let values):
-      check(lhs)
-      values.forEach(check)
-    case .between(let operand, let lower, let upper, _):
-      check(operand)
-      check(lower)
-      check(upper)
-    case .isNull(let operand), .isNotNull(let operand), .not(let operand):
-      check(operand)
     }
   }
-
-  check(value)
 }
 
 /// An `UPDATE`, made by `User.update { … }` or `User.update(where:) { … }`.
@@ -487,8 +440,8 @@ extension SQLWritableTable {
   /// }
   /// ```
   ///
-  /// Columns left out get their default. At least one line must remain after `if`, or building
-  /// the statement stops: `insertDefaultValues()` inserts a row of defaults.
+  /// Columns left out get their default. At least one line must remain after `if`, or rendering
+  /// the statement throws `SQLRenderError`: `insertDefaultValues()` inserts a row of defaults.
   public static func insert(
     mode: InsertMode = .insert,
     @ColumnValuesBuilder<InsertValues> _ content: () -> InsertValues
@@ -505,8 +458,8 @@ extension SQLWritableTable {
   /// }
   /// ```
   ///
-  /// Every row must set the same columns, in any order, or building the statement stops. So
-  /// must an empty sequence, which leaves nothing to insert.
+  /// Every row must set the same columns, in any order, or rendering the statement throws
+  /// `SQLRenderError`. So does an empty sequence, which leaves nothing to insert.
   public static func insert<Row>(
     _ rows: some Sequence<Row>,
     mode: InsertMode = .insert,
@@ -553,8 +506,8 @@ extension SQLWritableTable {
   /// ```
   ///
   /// A value can be a column or an expression, read from the row being updated, and a column left
-  /// out keeps its value. At least one line must remain after `if`, or building the statement
-  /// stops.
+  /// out keeps its value. At least one line must remain after `if`, or rendering the statement
+  /// throws `SQLRenderError`.
   public static func update(
     where condition: some SQLOperand<Bool>,
     mode: UpdateMode = .update,
@@ -680,38 +633,17 @@ extension TableSchema {
   func insertStatement<Table>(rows: [[ColumnAssignment]], mode: InsertMode)
     -> InsertStatement<Table>
   {
-    var columns: [String]?
-    var rendered: [[SQLValue]] = []
-
-    for (index, row) in rows.enumerated() {
-      checkInsertRow(row, number: index + 1)
-      guard let first = columns else {
-        columns = row.map(\.column)
-        rendered.append(row.map(\.literalValue))
-        continue
+    for row in rows {
+      checkAssignments(row, of: self, in: "INSERT")
+      for assignment in row {
+        guard case .literal = assignment.value else {
+          preconditionFailure(
+            "INSERT sets '\(assignment.column)' from a column or expression: an insert takes values"
+          )
+        }
       }
-
-      let byColumn = Dictionary(uniqueKeysWithValues: row.map { ($0.column, $0.literalValue) })
-      precondition(
-        Set(byColumn.keys) == Set(first),
-        "INSERT row \(index + 1) sets \(row.map(\.column)), but row 1 sets \(first): every row must set the same columns"
-      )
-      rendered.append(first.map { byColumn[$0]! })
     }
-
-    guard let columns else {
-      preconditionFailure("INSERT needs at least one row: the sequence is empty")
-    }
-
-    return InsertStatement(table: self, columns: columns, rows: rendered, mode: mode)
-  }
-
-  private func checkInsertRow(_ row: [ColumnAssignment], number: Int) {
-    precondition(
-      !row.isEmpty,
-      "INSERT row \(number) sets no column: every line of its block was skipped. Use insertDefaultValues() to insert a row of defaults"
-    )
-    checkAssignments(row, of: self, in: "INSERT")
+    return InsertStatement(table: self, rows: rows, mode: mode)
   }
 
   func insertDefaultValues(mode: InsertMode = .insert) -> InsertDefaultValuesStatement {
@@ -766,18 +698,6 @@ extension InsertStatement where Table == Void {
     @AssignmentBuilder set content: () -> [ColumnAssignment]
   ) -> InsertStatement {
     onConflictUpdate(columns: [first] + rest, assignments: content())
-  }
-}
-
-extension ColumnAssignment {
-  /// The value of an insert. Stops on a column or expression: `VALUES` has no row to read one
-  /// from.
-  fileprivate var literalValue: SQLValue {
-    guard case .literal(let value) = value else {
-      preconditionFailure(
-        "INSERT sets '\(column)' from a column or expression: an insert takes values")
-    }
-    return value
   }
 }
 

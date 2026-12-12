@@ -23,11 +23,11 @@ struct SQLRepresentableTests {
   }
 
   @Test("A column's type decides whether it is nullable")
-  func testNullabilityFromType() {
+  func testNullabilityFromType() throws {
     #expect(Column<String?>(name: "a").isNullable)
     #expect(!Column<String>(name: "a").isNullable)
     #expect(
-      SQLRenderer().renderCreateTable(
+      try SQLRenderer().renderCreateTable(
         TableSchema(name: "t", columns: [Column<Int>(name: "a"), Column<Int?>(name: "b")]))
         == "CREATE TABLE \"t\" (\"a\" INTEGER NOT NULL, \"b\" INTEGER)")
   }
