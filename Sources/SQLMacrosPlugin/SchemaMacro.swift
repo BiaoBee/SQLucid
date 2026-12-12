@@ -143,7 +143,25 @@ public struct SchemaMacro: MemberMacro {
         """
     )
 
-    return columnMembers + [schemaMember, aliasedMember, asMember, valuesMember]
+    // One static member per column, so a parameter of type `Columns` takes `.email`, and only
+    // this table's columns. The initializer is private, so no other column can be wrapped.
+    let columnsMembers = columns.map { column in
+      "    \(accessPrefix)static var \(column.propertyName): Columns { Columns(\(typeName).\(column.propertyName)) }"
+    }.joined(separator: "\n")
+
+    let columnsMember = DeclSyntax(
+      stringLiteral: """
+        \(accessPrefix)struct Columns: SQLTableColumns {
+            \(accessPrefix)let _column: any ColumnRepresentable
+            private init(_ column: any ColumnRepresentable) {
+                _column = column
+            }
+        \(columnsMembers)
+        }
+        """
+    )
+
+    return columnMembers + [schemaMember, aliasedMember, asMember, valuesMember, columnsMember]
   }
 
   public static func expansion(

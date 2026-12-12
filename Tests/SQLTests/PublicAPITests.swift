@@ -47,6 +47,27 @@ struct PublicAPITests {
     #expect(SQLRenderer().render(PublicAPIAccount.name.lower()) == "LOWER(\"accounts\".\"name\")")
   }
 
+  @Test("Indexes and conflict targets name the table's columns with a leading dot")
+  func testLeadingDotColumns() {
+    let renderer = SQLRenderer()
+
+    #expect(
+      renderer.render(
+        .createIndex(
+          PublicAPIAccount.index(
+            name: "accounts_name", columns: .name, isUnique: true, ifNotExists: true)))
+        == "CREATE UNIQUE INDEX IF NOT EXISTS \"accounts_name\" ON \"accounts\" (\"name\")")
+    #expect(
+      renderer.render(.createIndex(PublicAPIAccount.index(name: "a", columns: .name, .active)))
+        == "CREATE INDEX \"a\" ON \"accounts\" (\"name\", \"active\")")
+    #expect(
+      renderer.render(PublicAPIAccount.insert { .id(1) }.onConflictDoNothing(columns: .id, .name))
+        == "INSERT INTO \"accounts\" (\"id\") VALUES (1) ON CONFLICT (\"id\", \"name\") DO NOTHING")
+    #expect(
+      renderer.render(PublicAPIAccount.insert { .id(1) }.onConflictUpdate { .name("x") })
+        == "INSERT INTO \"accounts\" (\"id\") VALUES (1) ON CONFLICT DO UPDATE SET \"name\" = 'x'")
+  }
+
   @Test("Writes are .column(…) lines, for one row, many rows, updates, upserts and deletes")
   func testPublicWrites() {
     let nickname: String? = nil
@@ -63,7 +84,7 @@ struct PublicAPITests {
         .name(account.1)
         .active(true)
     }
-    .onConflictUpdate(columns: [PublicAPIAccount.id]) {
+    .onConflictUpdate(columns: .id) {
       .name(PublicAPIAccount.name.excluded)
     }
     let update = PublicAPIAccount.update(where: PublicAPIAccount.id == 1) {

@@ -152,6 +152,25 @@ struct SchemaMacroExpansionTests {
                     _setting(User.age.set(value))
                 }
             }
+
+            public struct Columns: SQLTableColumns {
+                public let _column: any ColumnRepresentable
+                private init(_ column: any ColumnRepresentable) {
+                    _column = column
+                }
+                public static var id: Columns {
+                    Columns(User.id)
+                }
+                public static var name: Columns {
+                    Columns(User.name)
+                }
+                public static var active: Columns {
+                    Columns(User.active)
+                }
+                public static var age: Columns {
+                    Columns(User.age)
+                }
+            }
         }
 
         extension User: SQLTable, SQLWritableTable {
@@ -212,6 +231,16 @@ struct SchemaMacroExpansionTests {
                 }
                 func id(_ value: some SQLOperand<Int>) -> Values {
                     _setting(Book.id.set(value))
+                }
+            }
+
+            struct Columns: SQLTableColumns {
+                let _column: any ColumnRepresentable
+                private init(_ column: any ColumnRepresentable) {
+                    _column = column
+                }
+                static var id: Columns {
+                    Columns(Book.id)
                 }
             }
         }
@@ -285,6 +314,16 @@ struct SchemaMacroExpansionTests {
                     _setting(A.v.set(value))
                 }
             }
+
+            struct Columns: SQLTableColumns {
+                let _column: any ColumnRepresentable
+                private init(_ column: any ColumnRepresentable) {
+                    _column = column
+                }
+                static var v: Columns {
+                    Columns(A.v)
+                }
+            }
         }
 
         extension A: SQLTable, SQLWritableTable {
@@ -353,6 +392,16 @@ struct SchemaMacroExpansionTests {
                     _setting(A.v.set(value))
                 }
             }
+
+            struct Columns: SQLTableColumns {
+                let _column: any ColumnRepresentable
+                private init(_ column: any ColumnRepresentable) {
+                    _column = column
+                }
+                static var v: Columns {
+                    Columns(A.v)
+                }
+            }
         }
 
         extension A: SQLTable, SQLWritableTable {
@@ -413,6 +462,16 @@ struct SchemaMacroExpansionTests {
                 }
                 func `order`(_ value: some SQLOperand<Int>) -> Values {
                     _setting(A.`order`.set(value))
+                }
+            }
+
+            struct Columns: SQLTableColumns {
+                let _column: any ColumnRepresentable
+                private init(_ column: any ColumnRepresentable) {
+                    _column = column
+                }
+                static var `order`: Columns {
+                    Columns(A.`order`)
                 }
             }
         }
@@ -504,6 +563,19 @@ struct SchemaMacroExpansionTests {
                     _setting(Membership.role.set(value))
                 }
             }
+
+            struct Columns: SQLTableColumns {
+                let _column: any ColumnRepresentable
+                private init(_ column: any ColumnRepresentable) {
+                    _column = column
+                }
+                static var userId: Columns {
+                    Columns(Membership.userId)
+                }
+                static var role: Columns {
+                    Columns(Membership.role)
+                }
+            }
         }
 
         extension Membership: SQLTable, SQLWritableTable {
@@ -586,6 +658,16 @@ struct SchemaMacroExpansionTests {
                     _setting(A.v.set(value))
                 }
             }
+
+            struct Columns: SQLTableColumns {
+                let _column: any ColumnRepresentable
+                private init(_ column: any ColumnRepresentable) {
+                    _column = column
+                }
+                static var v: Columns {
+                    Columns(A.v)
+                }
+            }
         }
 
         extension A: SQLTable, SQLWritableTable {
@@ -648,6 +730,16 @@ struct SchemaMacroExpansionTests {
                     _setting(A.v.set(value))
                 }
             }
+
+            struct Columns: SQLTableColumns {
+                let _column: any ColumnRepresentable
+                private init(_ column: any ColumnRepresentable) {
+                    _column = column
+                }
+                static var v: Columns {
+                    Columns(A.v)
+                }
+            }
         }
 
         extension A: SQLTable, SQLWritableTable {
@@ -708,6 +800,16 @@ struct SchemaMacroExpansionTests {
                 }
                 fileprivate func v(_ value: some SQLOperand<Int>) -> Values {
                     _setting(A.v.set(value))
+                }
+            }
+
+            fileprivate struct Columns: SQLTableColumns {
+                fileprivate let _column: any ColumnRepresentable
+                private init(_ column: any ColumnRepresentable) {
+                    _column = column
+                }
+                fileprivate static var v: Columns {
+                    Columns(A.v)
                 }
             }
         }
@@ -1049,6 +1151,14 @@ private let invalidCases: [InvalidMacroCase] = [
     column: 5
   ),
   schemaError(
+    "column named Columns",
+    member: "@Column let Columns: Int",
+    expandedMember: "let Columns: Int",
+    message:
+      "a @Column property cannot be named 'Columns': @Schema generates a member with that name",
+    column: 5
+  ),
+  schemaError(
     "column named like its struct",
     member: "@Column let A: Int",
     expandedMember: "let A: Int",
@@ -1063,6 +1173,13 @@ private let invalidCases: [InvalidMacroCase] = [
     column: 32
   ),
   schemaError(
+    "nested enum named Columns",
+    member: "@Column let v: Int; enum Columns {}",
+    expandedMember: "let v: Int; enum Columns {}",
+    message: "@Schema generates a nested type named 'Columns': rename this one",
+    column: 30
+  ),
+  schemaError(
     "nested typealias named Aliased",
     member: "@Column let v: Int; typealias Aliased = Int",
     expandedMember: "let v: Int; typealias Aliased = Int",
@@ -1075,6 +1192,14 @@ private let invalidCases: [InvalidMacroCase] = [
     expandedMember: "let v: [Values]",
     message:
       "inside a @Schema struct, 'Values' means the type @Schema generates: qualify this one with its module, such as 'MyModule.Values', or rename it",
+    column: 20
+  ),
+  schemaError(
+    "column of a type named Columns",
+    member: "@Column let v: Columns?",
+    expandedMember: "let v: Columns?",
+    message:
+      "inside a @Schema struct, 'Columns' means the type @Schema generates: qualify this one with its module, such as 'MyModule.Columns', or rename it",
     column: 20
   ),
   InvalidMacroCase(
@@ -1213,6 +1338,16 @@ private let invalidCases: [InvalidMacroCase] = [
                   _setting(A.v.set(value))
               }
           }
+
+          struct Columns: SQLTableColumns {
+              let _column: any ColumnRepresentable
+              private init(_ column: any ColumnRepresentable) {
+                  _column = column
+              }
+              static var v: Columns {
+                  Columns(A.v)
+              }
+          }
       }
 
       extension A: SQLTable, SQLWritableTable {
@@ -1279,6 +1414,16 @@ private let invalidCases: [InvalidMacroCase] = [
                   _setting(A.v.set(value))
               }
           }
+
+          struct Columns: SQLTableColumns {
+              let _column: any ColumnRepresentable
+              private init(_ column: any ColumnRepresentable) {
+                  _column = column
+              }
+              static var v: Columns {
+                  Columns(A.v)
+              }
+          }
       }
 
       extension A: SQLTable, SQLWritableTable {
@@ -1341,6 +1486,16 @@ private let invalidCases: [InvalidMacroCase] = [
               }
               func v(_ value: some SQLOperand<Int>) -> Values {
                   _setting(A.v.set(value))
+              }
+          }
+
+          struct Columns: SQLTableColumns {
+              let _column: any ColumnRepresentable
+              private init(_ column: any ColumnRepresentable) {
+                  _column = column
+              }
+              static var v: Columns {
+                  Columns(A.v)
               }
           }
       }
@@ -1411,6 +1566,16 @@ private let invalidCases: [InvalidMacroCase] = [
                   _setting(A.v.set(value))
               }
           }
+
+          struct Columns: SQLTableColumns {
+              let _column: any ColumnRepresentable
+              private init(_ column: any ColumnRepresentable) {
+                  _column = column
+              }
+              static var v: Columns {
+                  Columns(A.v)
+              }
+          }
       }
 
       extension A: SQLTable, SQLWritableTable {
@@ -1473,6 +1638,16 @@ private let invalidCases: [InvalidMacroCase] = [
               }
               func v(_ value: some SQLOperand<Int>) -> Values {
                   _setting(A.v.set(value))
+              }
+          }
+
+          struct Columns: SQLTableColumns {
+              let _column: any ColumnRepresentable
+              private init(_ column: any ColumnRepresentable) {
+                  _column = column
+              }
+              static var v: Columns {
+                  Columns(A.v)
               }
           }
       }

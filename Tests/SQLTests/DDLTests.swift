@@ -70,13 +70,13 @@ struct DDLTests {
 
     let uniqueIndex = users.index(
       name: "idx_users_email",
-      columns: ["email"],
+      columns: Column<String>(name: "email"),
       isUnique: true,
       ifNotExists: true
     )
     let regularIndex = users.index(
       name: "idx_users_name",
-      columns: ["name"]
+      columns: Column<String>(name: "name"), Column<Int>(name: "id")
     )
 
     #expect(
@@ -85,7 +85,7 @@ struct DDLTests {
     )
     #expect(
       SQLRenderer().render(.createIndex(regularIndex))
-        == "CREATE INDEX \"idx_users_name\" ON \"users\" (\"name\")"
+        == "CREATE INDEX \"idx_users_name\" ON \"users\" (\"name\", \"id\")"
     )
     #expect(
       SQLRenderer().render(.dropIndex(name: "idx_users_email", ifExists: true))
@@ -104,7 +104,7 @@ struct DDLTests {
       primaryKey: ["id"]
     )
 
-    let addEmail = users.addColumn(Column<String>(name: "email").default(""))
+    let addEmail = users.addColumn(Column<String>(name: "email").default("x"), default: "")
     let addAge = users.addColumn(Column<Int?>(name: "age").default(18))
 
     #expect(

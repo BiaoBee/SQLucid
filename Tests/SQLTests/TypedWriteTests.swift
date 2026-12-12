@@ -99,8 +99,8 @@ struct TypedWriteTests {
   @Test("A statement renders the same through DMLStatement")
   func testThroughDMLStatement() {
     let upsert = Item.insert(mode: .orIgnore) { .id(1).name("a") }
-      .onConflictUpdate(columns: [Item.id]) { .name(Item.name.excluded) }
-    let skip = Item.insert { .id(1) }.onConflictDoNothing(columns: [Item.id])
+      .onConflictUpdate(columns: .id) { .name(Item.name.excluded) }
+    let skip = Item.insert { .id(1) }.onConflictDoNothing(columns: .id)
     let defaults = Item.insertDefaultValues(mode: .orReplace)
     let update = Item.update(where: Item.id == 1, mode: .orAbort) { .flag(false) }
     let delete = Item.delete(where: Item.id == 1)

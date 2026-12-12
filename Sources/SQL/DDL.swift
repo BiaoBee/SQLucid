@@ -7,7 +7,8 @@
 
 import Foundation
 
-/// An index, for `CREATE INDEX`. `TableSchema.index(name:columns:)` makes one for a table.
+/// An index, for `CREATE INDEX`. `TableSchema.index(name:columns:)` makes one for a table, with
+/// at least one column.
 public struct IndexDefinition: Sendable {
   let name: String
   let tableName: String
@@ -15,7 +16,7 @@ public struct IndexDefinition: Sendable {
   let isUnique: Bool
   let ifNotExists: Bool
 
-  public init(
+  init(
     name: String,
     tableName: String,
     columns: [String],
@@ -31,7 +32,7 @@ public struct IndexDefinition: Sendable {
 }
 
 /// What an `ALTER TABLE` statement changes.
-public enum AlterTableOperation: Sendable {
+enum AlterTableOperation: Sendable {
   case renameTable(to: String)
   case renameColumn(from: String, to: String)
   case addColumn(any ColumnRepresentable)
@@ -43,7 +44,7 @@ public struct AlterTableStatement: Sendable {
   let tableName: String
   let operation: AlterTableOperation
 
-  public init(tableName: String, operation: AlterTableOperation) {
+  init(tableName: String, operation: AlterTableOperation) {
     self.tableName = tableName
     self.operation = operation
   }

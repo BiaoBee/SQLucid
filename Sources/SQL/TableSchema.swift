@@ -127,16 +127,36 @@ extension TableSchema {
     TableSource(schema: self, alias: alias)
   }
 
+  /// An index on one or more columns of a hand-written table, such as
+  /// `users.index(name: "users_email", columns: email)`. It takes at least one column, so an index
+  /// without columns can't be written. A column of another table or alias stops. A `@Schema` type
+  /// has `User.index(name:columns:)`, which takes `.email` and checks the table at compile time.
   public func index(
     name: String,
-    columns: [String],
+    columns first: any ColumnRepresentable,
+    _ rest: any ColumnRepresentable...,
     isUnique: Bool = false,
     ifNotExists: Bool = false
   ) -> IndexDefinition {
-    IndexDefinition(
+    index(name: name, columns: [first] + rest, isUnique: isUnique, ifNotExists: ifNotExists)
+  }
+
+  func index(
+    name: String, columns: [any ColumnRepresentable], isUnique: Bool, ifNotExists: Bool
+  ) -> IndexDefinition {
+    for column in columns {
+      if let other = column.table {
+        precondition(
+          other.lowercased() == self.name.lowercased(),
+          "CREATE INDEX on '\(self.name)' names '\(other).\(column.name)', a column of another table or alias"
+        )
+      }
+    }
+
+    return IndexDefinition(
       name: name,
       tableName: self.name,
-      columns: columns,
+      columns: columns.map(\.name),
       isUnique: isUnique,
       ifNotExists: ifNotExists
     )
@@ -156,10 +176,47 @@ extension TableSchema {
     )
   }
 
-  public func addColumn(_ column: any ColumnRepresentable) -> AlterTableStatement {
-    AlterTableStatement(
-      tableName: name,
-      operation: .addColumn(column)
-    )
+  /// Adds a nullable column, such as `Column<String?>(name: "bio")`. Existing rows get its
+  /// default, or `NULL` without one.
+  public func addColumn<Wrapped>(_ column: Column<Wrapped?>) -> AlterTableStatement {
+    AlterTableStatement(tableName: name, operation: .addColumn(column))
+  }
+
+  @available(
+    *, unavailable,
+    message:
+      "a NOT NULL column needs a value for the existing rows: pass it as default:, or make the column optional"
+  )
+  public func addColumn<T>(_ column: Column<T>) -> AlterTableStatement {
+    fatalError()
+  }
+
+  /// Adds a `NOT NULL` column. SQLite needs a value for the existing rows, so it takes one as
+  /// `default:`, which replaces any default the column already has:
+  /// `addColumn(Column<Int>(name: "score"), default: 0)`.
+  public func addColumn<T>(_ column: Column<T>, default value: T) -> AlterTableStatement {
+    AlterTableStatement(tableName: name, operation: .addColumn(column.default(value)))
+  }
+}
+
+extension SQLWritableTable {
+  /// An index on one or more columns of the table, each written with a leading dot:
+  ///
+  /// ```swift
+  /// User.index(name: "users_email", columns: .email, isUnique: true)
+  /// User.index(name: "users_name_age", columns: .name, .age)
+  /// ```
+  ///
+  /// It takes at least one column, and only columns of this table.
+  public static func index(
+    name: String,
+    columns first: Columns,
+    _ rest: Columns...,
+    isUnique: Bool = false,
+    ifNotExists: Bool = false
+  ) -> IndexDefinition {
+    schema.index(
+      name: name, columns: ([first] + rest).map(\._column), isUnique: isUnique,
+      ifNotExists: ifNotExists)
   }
 }

@@ -230,7 +230,9 @@
 
       try database.run(renderer.render(.createTable(schema)))
       try database.run(
-        renderer.render(.createIndex(schema.index(name: "i", columns: ["name"], isUnique: true))))
+        renderer.render(
+          .createIndex(
+            schema.index(name: "i", columns: Column<String>(name: "name"), isUnique: true))))
       try database.run(renderer.render(.dropIndex(name: "i", ifExists: true)))
       try database.run(renderer.render(.alterTable(schema.addColumn(Column<Int?>(name: "extra")))))
       try database.run(renderer.render(.alterTable(schema.renameColumn("extra", to: "more"))))
@@ -258,12 +260,12 @@
           .email("new@example.com")
       }
 
-      try database.run(renderer.render(conflicting.onConflictDoNothing(columns: [User.id])))
+      try database.run(renderer.render(conflicting.onConflictDoNothing(columns: .id)))
       #expect(try database.run("SELECT email FROM users WHERE id = 1") == [["a@example.com"]])
 
       try database.run(
         renderer.render(
-          conflicting.onConflictUpdate(columns: [User.id]) {
+          conflicting.onConflictUpdate(columns: .id) {
             .email(User.email.excluded)
           }))
       #expect(try database.run("SELECT email FROM users WHERE id = 1") == [["new@example.com"]])
@@ -356,7 +358,7 @@
               .id(1)
                 .email("z@example.com")
             }
-            .onConflictUpdate(columns: [User.id]) { .notes(nil) }
+            .onConflictUpdate(columns: .id) { .notes(nil) }
         )
       )
 
@@ -446,12 +448,32 @@
       }
     }
 
+    @Test("An index written with leading dots is created and enforced")
+    func testTypedIndex() throws {
+      let database = try makeDatabaseWithUsers()
+
+      try database.run(
+        renderer.render(.createIndex(User.index(name: "users_name_age", columns: .name, .age))))
+      try database.run(
+        renderer.render(
+          .createIndex(User.index(name: "users_age", columns: .age, isUnique: true))))
+
+      #expect(
+        try database.run(
+          "SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'users_%' ORDER BY name"
+        )
+          == [["users_age"], ["users_name_age"]])
+      #expect(throws: SQLiteError.self) {
+        try database.run(renderer.render(User.insert { .id(3).email("c@example.com").age(30) }))
+      }
+    }
+
     @Test("Columns allowed by ADD COLUMN are accepted")
     func testAddColumnAccepted() throws {
       let database = try makeDatabaseWithUsers()
 
       try database.run(
-        renderer.render(User.schema.addColumn(Column<Int>(name: "score").default(0))))
+        renderer.render(User.schema.addColumn(Column<Int>(name: "score"), default: 0)))
       try database.run(renderer.render(User.schema.addColumn(Column<String?>(name: "bio"))))
 
       #expect(try database.run("SELECT score, bio FROM users WHERE id = 1") == [["0", nil]])

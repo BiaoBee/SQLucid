@@ -64,7 +64,6 @@ public struct InsertStatement<Table>: Sendable {
   let columns: [String]
   let rows: [[SQLValue]]
   let mode: InsertMode
-  let useDefaultValues: Bool
   let upsertClause: UpsertClause?
 
   /// Untyped: values aren't checked against their columns. Public code inserts through
@@ -74,49 +73,47 @@ public struct InsertStatement<Table>: Sendable {
     columns: [String],
     rows: [[SQLValue]],
     mode: InsertMode = .insert,
-    useDefaultValues: Bool = false,
     upsertClause: UpsertClause? = nil
   ) {
     self.table = table
     self.columns = columns
     self.rows = rows
     self.mode = mode
-    self.useDefaultValues = useDefaultValues
     self.upsertClause = upsertClause
   }
 
   func with(_ upsertClause: UpsertClause) -> InsertStatement {
     InsertStatement(
-      table: table, columns: columns, rows: rows, mode: mode, useDefaultValues: useDefaultValues,
-      upsertClause: upsertClause)
+      table: table, columns: columns, rows: rows, mode: mode, upsertClause: upsertClause)
   }
 
   /// The same statement, without its table type.
   var untyped: InsertStatement<Void> {
     InsertStatement<Void>(
-      table: table, columns: columns, rows: rows, mode: mode, useDefaultValues: useDefaultValues,
-      upsertClause: upsertClause)
+      table: table, columns: columns, rows: rows, mode: mode, upsertClause: upsertClause)
   }
 
-  /// On a conflict, keeps the existing row. `columns` is the conflict target, such as
-  /// `[User.id]`: a primary key or unique columns of this table. Without it, any constraint counts.
-  public func onConflictDoNothing(columns: [any ColumnRepresentable]? = nil) -> InsertStatement {
+  /// On a conflict with any constraint, keeps the existing row.
+  public func onConflictDoNothing() -> InsertStatement {
+    with(UpsertClause(conflictColumns: nil, action: .doNothing))
+  }
+
+  func onConflictDoNothing(columns: [any ColumnRepresentable]) -> InsertStatement {
     with(UpsertClause(conflictColumns: conflictTarget(columns), action: .doNothing))
   }
 
-  private func conflictTarget(_ columns: [any ColumnRepresentable]?) -> [String]? {
-    columns.map { columns in
-      precondition(!columns.isEmpty, "ON CONFLICT needs at least one target column, or none at all")
-      for column in columns {
-        if let other = column.table {
-          precondition(
-            other.lowercased() == table.name.lowercased(),
-            "ON CONFLICT on '\(table.name)' names '\(other).\(column.name)', a column of another table or alias"
-          )
-        }
+  /// Stops on a target column of another table or alias. The typed methods take the table's own
+  /// `Columns`, so only the untyped ones the tests use can reach this.
+  private func conflictTarget(_ columns: [any ColumnRepresentable]) -> [String] {
+    for column in columns {
+      if let other = column.table {
+        precondition(
+          other.lowercased() == table.name.lowercased(),
+          "ON CONFLICT on '\(table.name)' names '\(other).\(column.name)', a column of another table or alias"
+        )
       }
-      return columns.map(\.name)
     }
+    return columns.map(\.name)
   }
 
   func onConflictUpdate(
@@ -125,15 +122,32 @@ public struct InsertStatement<Table>: Sendable {
     checkAssignments(assignments, of: table, in: "ON CONFLICT DO UPDATE", allowsExcluded: true)
     return with(
       UpsertClause(
-        conflictColumns: conflictTarget(columns), action: .update(assignments: assignments)))
+        conflictColumns: columns.map(conflictTarget), action: .update(assignments: assignments)))
   }
 }
 
 extension InsertStatement where Table: SQLWritableTable {
+  /// On a conflict, keeps the existing row. `columns` is the conflict target, a primary key or
+  /// unique columns of the table, each written with a leading dot: `columns: .id` or
+  /// `columns: .email, .name`. It takes at least one column, and only columns of this table.
+  public func onConflictDoNothing(columns first: Table.Columns, _ rest: Table.Columns...)
+    -> InsertStatement
+  {
+    onConflictDoNothing(columns: ([first] + rest).map(\._column))
+  }
+
+  /// On a conflict with any constraint, updates the existing row, as the other
+  /// `onConflictUpdate` does.
+  public func onConflictUpdate(
+    @ColumnValuesBuilder<Table.Values> _ content: () -> Table.Values
+  ) -> InsertStatement {
+    onConflictUpdate(columns: nil, assignments: content()._assignments)
+  }
+
   /// On a conflict, updates the existing row, setting a column on each line:
   ///
   /// ```swift
-  /// User.insert { … }.onConflictUpdate(columns: [User.id]) {
+  /// User.insert { … }.onConflictUpdate(columns: .id) {
   ///   .name(User.name.excluded)
   /// }
   /// ```
@@ -142,11 +156,19 @@ extension InsertStatement where Table: SQLWritableTable {
   /// insert tried to write. At least one line must remain after `if`, or building the statement
   /// stops.
   public func onConflictUpdate(
-    columns: [any ColumnRepresentable]? = nil,
-    @ColumnValuesBuilder<Table.Values> _ content: () -> Table.Values
+    columns first: Table.Columns, _ rest: Table.Columns...,
+    @ColumnValuesBuilder<Table.Values> set content: () -> Table.Values
   ) -> InsertStatement {
-    onConflictUpdate(columns: columns, assignments: content()._assignments)
+    onConflictUpdate(
+      columns: ([first] + rest).map(\._column), assignments: content()._assignments)
   }
+}
+
+/// `INSERT INTO … DEFAULT VALUES`, made by `User.insertDefaultValues()`. It has no `onConflict`
+/// methods, since SQLite doesn't allow an upsert after `DEFAULT VALUES`.
+public struct InsertDefaultValuesStatement: Sendable {
+  let table: TableSchema
+  let mode: InsertMode
 }
 
 /// A column and its new value, made by `set`. Each `.column(…)` line of an `insert`, `update` or
@@ -267,6 +289,7 @@ public struct DeleteStatement: Sendable {
 public struct DMLStatement: Sendable {
   enum Kind: Sendable {
     case insert(InsertStatement<Void>)
+    case insertDefaultValues(InsertDefaultValuesStatement)
     case update(UpdateStatement)
     case delete(DeleteStatement)
   }
@@ -275,6 +298,10 @@ public struct DMLStatement: Sendable {
 
   public static func insert<Table>(_ statement: InsertStatement<Table>) -> DMLStatement {
     DMLStatement(kind: .insert(statement.untyped))
+  }
+
+  public static func insert(_ statement: InsertDefaultValuesStatement) -> DMLStatement {
+    DMLStatement(kind: .insertDefaultValues(statement))
   }
 
   public static func update(_ statement: UpdateStatement) -> DMLStatement {
@@ -331,9 +358,20 @@ extension SQLColumnValues {
   }
 }
 
-/// A table that can be written with `.column(…)` lines. `@Schema` adds this conformance.
+/// A column of one table, written with a leading dot where the table's columns are expected:
+/// `User.index(name: "users_email", columns: .email)` or `onConflictDoNothing(columns: .id)`.
+/// `@Schema` generates a conforming `Columns` type with one static member per column, so a column
+/// of another table doesn't compile there. Its member starts with `_`, since columns share the
+/// namespace.
+public protocol SQLTableColumns: Sendable {
+  var _column: any ColumnRepresentable { get }
+}
+
+/// A table that can be written with `.column(…)` lines, and whose columns can be named with a
+/// leading dot, `.email`. `@Schema` adds this conformance.
 public protocol SQLWritableTable: SQLTable {
   associatedtype Values: SQLColumnValues
+  associatedtype Columns: SQLTableColumns
 }
 
 extension SQLWritableTable {
@@ -378,8 +416,10 @@ extension SQLWritableTable {
   }
 
   /// Inserts a row of defaults: `INSERT INTO … DEFAULT VALUES`.
-  public static func insertDefaultValues(mode: InsertMode = .insert) -> InsertStatement<Self> {
-    schema.defaultValuesStatement(mode: mode)
+  public static func insertDefaultValues(mode: InsertMode = .insert)
+    -> InsertDefaultValuesStatement
+  {
+    schema.insertDefaultValues(mode: mode)
   }
 
   /// Updates every row, setting a column on each line, as in `insert`. The condition on
@@ -544,12 +584,8 @@ extension TableSchema {
     checkAssignments(row, of: self, in: "INSERT")
   }
 
-  func defaultValuesStatement<Table>(mode: InsertMode) -> InsertStatement<Table> {
-    InsertStatement(table: self, columns: [], rows: [], mode: mode, useDefaultValues: true)
-  }
-
-  func insertDefaultValues(mode: InsertMode = .insert) -> InsertStatement<Void> {
-    defaultValuesStatement(mode: mode)
+  func insertDefaultValues(mode: InsertMode = .insert) -> InsertDefaultValuesStatement {
+    InsertDefaultValuesStatement(table: self, mode: mode)
   }
 
   func update(mode: UpdateMode = .update, @AssignmentBuilder _ content: () -> [ColumnAssignment])
@@ -583,11 +619,23 @@ extension TableSchema {
 }
 
 extension InsertStatement where Table == Void {
-  func onConflictUpdate(
-    columns: [any ColumnRepresentable]? = nil,
-    @AssignmentBuilder _ content: () -> [ColumnAssignment]
+  func onConflictDoNothing(
+    columns first: any ColumnRepresentable, _ rest: any ColumnRepresentable...
   ) -> InsertStatement {
-    onConflictUpdate(columns: columns, assignments: content())
+    onConflictDoNothing(columns: [first] + rest)
+  }
+
+  func onConflictUpdate(@AssignmentBuilder _ content: () -> [ColumnAssignment])
+    -> InsertStatement
+  {
+    onConflictUpdate(columns: nil, assignments: content())
+  }
+
+  func onConflictUpdate(
+    columns first: any ColumnRepresentable, _ rest: any ColumnRepresentable...,
+    @AssignmentBuilder set content: () -> [ColumnAssignment]
+  ) -> InsertStatement {
+    onConflictUpdate(columns: [first] + rest, assignments: content())
   }
 }
 

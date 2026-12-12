@@ -51,7 +51,10 @@ func valid() {
       .flag(maybe.isEmpty)
     }
   }
-  .onConflictUpdate(columns: [User.id]) { .name(User.name.excluded) }
+  .onConflictUpdate(columns: .id) { .name(User.name.excluded) }
+  _ = User.insert { .id(1) }.onConflictDoNothing()
+  _ = User.insert { .id(1) }.onConflictDoNothing(columns: .id, .name)
+  _ = User.insert { .id(1) }.onConflictUpdate { .name("x") }
   _ = User.insert([(1, "Ada"), (2, "Bob")]) { user in
     .id(user.0)
     .name(user.1)
@@ -59,6 +62,13 @@ func valid() {
   }
   _ = User.insert { .id(1).name("Ada") }
   _ = SQLRenderer().render(.insert(User.insertDefaultValues()))
+  _ = SQLRenderer().render(User.insertDefaultValues(mode: .orIgnore))
+  _ = User.index(name: "i", columns: .name)
+  _ = User.index(name: "i", columns: .name, .email, isUnique: true)
+  _ = table.index(name: "i", columns: name, email)
+  _ = User.schema.addColumn(Column<String?>(name: "bio"))
+  _ = User.schema.addColumn(Column<Int?>(name: "score").default(1))
+  _ = User.schema.addColumn(Column<Int>(name: "score"), default: 0)
   let total: SQLExpression<Int> = age.sum().coalesce(with: 0)
   let lowered: SQLExpression<String> = email.lower().coalesce(with: name)
   _ = (total, lowered)

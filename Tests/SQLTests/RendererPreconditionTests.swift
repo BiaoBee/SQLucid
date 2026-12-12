@@ -34,9 +34,18 @@ struct RendererPreconditionTests {
   @Test("CREATE INDEX without columns stops")
   func testCreateIndexWithoutColumns() async {
     await #expect(processExitsWith: .failure) {
-      let schema = TableSchema(name: "t", columns: [Column<Int>(name: "a")])
-      _ = SQLRenderer().renderCreateIndex(schema.index(name: "i", columns: []))
+      _ = SQLRenderer().renderCreateIndex(
+        IndexDefinition(name: "i", tableName: "t", columns: []))
     }
+  }
+
+  @Test("CREATE INDEX on a column of another table stops")
+  func testCreateIndexOnAnotherTable() async {
+    let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
+      let schema = TableSchema(name: "t", columns: [Column<Int>(name: "a")])
+      _ = schema.index(name: "i", columns: Column<Int>(name: "a", table: "other"))
+    }
+    expectStopMessage(result, "CREATE INDEX on 't' names 'other.a'")
   }
 
   @Test("INSERT without rows stops")
@@ -65,15 +74,6 @@ struct RendererPreconditionTests {
     }
   }
 
-  @Test("DEFAULT VALUES with ON CONFLICT stops")
-  func testDefaultValuesWithUpsert() async {
-    let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
-      let schema = TableSchema(name: "t", columns: [Column<Int>(name: "a")])
-      _ = SQLRenderer().render(schema.insertDefaultValues().onConflictDoNothing())
-    }
-    expectStopMessage(result, "DEFAULT VALUES cannot have an ON CONFLICT clause")
-  }
-
   @Test("NaN stops, since SQLite would store NULL")
   func testNaN() async {
     let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
@@ -87,15 +87,15 @@ struct RendererPreconditionTests {
   func testAddUniqueColumn() async {
     await #expect(processExitsWith: .failure) {
       let schema = TableSchema(name: "t", columns: [Column<Int>(name: "a")])
-      _ = SQLRenderer().render(schema.addColumn(Column<Int>(name: "b").unique()))
+      _ = SQLRenderer().render(schema.addColumn(Column<Int>(name: "b").unique(), default: 0))
     }
   }
 
   @Test("ADD COLUMN with NOT NULL and no default stops")
   func testAddNotNullColumnWithoutDefault() async {
     await #expect(processExitsWith: .failure) {
-      let schema = TableSchema(name: "t", columns: [Column<Int>(name: "a")])
-      _ = SQLRenderer().render(schema.addColumn(Column<Int>(name: "b")))
+      _ = SQLRenderer().render(
+        AlterTableStatement(tableName: "t", operation: .addColumn(Column<Int>(name: "b"))))
     }
   }
 

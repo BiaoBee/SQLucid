@@ -177,7 +177,7 @@ struct WritePreconditionTests {
       let a = Column<Int>(name: "a", table: "t")
       let b = Column<Int>(name: "a", table: "other")
       _ = TableSchema(name: "t", columns: [a]).insert { a.set(1) }
-        .onConflictUpdate(columns: [a]) { a.set(b.excluded) }
+        .onConflictUpdate(columns: a) { a.set(b.excluded) }
     }
     expectStopMessage(result, "excluded is the row inserted into 't'")
   }
@@ -200,20 +200,14 @@ struct WritePreconditionTests {
     expectStopMessage(upsert, "ON CONFLICT DO UPDATE sets no column")
   }
 
-  @Test("A conflict target of another table, or an empty one, stops")
+  @Test("A conflict target of another table stops")
   func testConflictTarget() async {
     let other = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
       let a = Column<Int>(name: "a")
       let b = Column<Int>(name: "a", table: "other")
       _ = TableSchema(name: "t", columns: [a]).insert { a.set(1) }
-        .onConflictDoNothing(columns: [b])
+        .onConflictDoNothing(columns: b)
     }
     expectStopMessage(other, "ON CONFLICT on 't' names 'other.a'")
-
-    let empty = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
-      let a = Column<Int>(name: "a")
-      _ = TableSchema(name: "t", columns: [a]).insert { a.set(1) }.onConflictDoNothing(columns: [])
-    }
-    expectStopMessage(empty, "ON CONFLICT needs at least one target column")
   }
 }

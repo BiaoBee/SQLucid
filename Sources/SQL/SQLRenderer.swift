@@ -49,6 +49,8 @@ public struct SQLRenderer {
     switch statement.kind {
     case .insert(let insertStatement):
       return render(insertStatement)
+    case .insertDefaultValues(let insertStatement):
+      return render(insertStatement)
     case .update(let updateStatement):
       return render(updateStatement)
     case .delete(let deleteStatement):
@@ -104,15 +106,6 @@ public struct SQLRenderer {
 
   public func render<Table>(_ statement: InsertStatement<Table>) -> String {
     let base = "\(statement.mode.sqlPrefix) INTO \(renderIdentifier(statement.table.name))"
-
-    if statement.useDefaultValues {
-      precondition(
-        statement.upsertClause == nil,
-        "DEFAULT VALUES cannot have an ON CONFLICT clause"
-      )
-      return "\(base) DEFAULT VALUES"
-    }
-
     precondition(!statement.columns.isEmpty, "INSERT requires at least one column")
     precondition(!statement.rows.isEmpty, "INSERT requires at least one row")
     for row in statement.rows {
@@ -129,6 +122,10 @@ public struct SQLRenderer {
 
     let conflictClause = statement.upsertClause.map(renderUpsertClause) ?? ""
     return "\(base) (\(columns)) VALUES \(rows)\(conflictClause)"
+  }
+
+  public func render(_ statement: InsertDefaultValuesStatement) -> String {
+    "\(statement.mode.sqlPrefix) INTO \(renderIdentifier(statement.table.name)) DEFAULT VALUES"
   }
 
   public func render(_ statement: UpdateStatement) -> String {

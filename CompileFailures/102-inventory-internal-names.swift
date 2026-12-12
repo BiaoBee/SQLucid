@@ -37,4 +37,5 @@ func becomesInternal(insert: InsertStatement<User>, query: Query) {
   _ = User.schema.delete()  // error
   _ = AssignmentBuilder.self  // error
   _ = DMLStatement.Kind.self  // error
+  _ = AlterTableOperation.self  // error
 }

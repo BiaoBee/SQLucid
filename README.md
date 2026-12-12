@@ -86,7 +86,7 @@ struct User {
 }
 ```
 
-This generates typed column members, a schema value, a `Values` type for writing rows, and conformances to `SQLTable` and `SQLWritableTable`:
+This generates typed column members, a schema value, a `Values` type for writing rows, a `Columns` type for naming columns with a leading dot, and conformances to `SQLTable` and `SQLWritableTable`:
 
 ```swift
 User.id
@@ -94,9 +94,10 @@ User.email
 User.schema
 User.as("u").email
 User.insert { .id(1) }
+User.index(name: "users_email", columns: .email)
 ```
 
-A `@Column` property can't be named `schema`, `as`, `sqlAlias`, `_assignments`, `_setting`, `Values` or `Aliased`, or have its struct's name, since `@Schema` generates members with those names. For the same reason the struct can't declare a nested type named `Values` or `Aliased`, and a column of your own type named `Values` must be written with its module, such as `MyApp.Values`. The macro reports each of these. A `private` struct gets `fileprivate` members; a `private` struct nested in another type isn't supported, so make it `fileprivate`.
+A `@Column` property can't be named `schema`, `as`, `sqlAlias`, `_assignments`, `_setting`, `Values`, `Aliased` or `Columns`, or have its struct's name, since `@Schema` generates members with those names. For the same reason the struct can't declare a nested type named `Values`, `Aliased` or `Columns`, and a column of your own type with one of those names must be written with its module, such as `MyApp.Values`. The macro reports each of these. A `private` struct gets `fileprivate` members; a `private` struct nested in another type isn't supported, so make it `fileprivate`.
 
 Only properties annotated with `@Column` are included in the generated schema. `@Schema(name:)` sets the table name; without it, the table is named after the type in lowercase, so `struct User` is `user`.
 
@@ -282,7 +283,7 @@ SELECT "employees"."name", "m"."name" FROM "employees" LEFT JOIN "employees" AS 
 
 Nothing checks at compile time that a column's table is part of the query. Forgetting a join fails when SQLite prepares the statement, with `no such column: posts.title`.
 
-A table written by hand, without `@Schema`, is queried by conforming a type to `SQLTable` and giving its columns `table:`, such as `Column<Int>(name: "id", table: "users")`. Columns without `table:` render unqualified. Writing to it also needs `SQLWritableTable`, whose `Values` type has a method per column, as `@Schema` generates.
+A table written by hand, without `@Schema`, is queried by conforming a type to `SQLTable` and giving its columns `table:`, such as `Column<Int>(name: "id", table: "users")`. Columns without `table:` render unqualified. Writing to it also needs `SQLWritableTable`, whose `Values` type has a method per column and whose `Columns` type has a static member per column, as `@Schema` generates. A hand-written `TableSchema` also has `index(name:columns:)`, which takes its column values, such as `users.index(name: "users_email", columns: email)`.
 
 ## DDL
 
@@ -318,6 +319,16 @@ Additional SQLite DDL support currently includes:
 - `ALTER TABLE ... RENAME TO ...`
 - `ALTER TABLE ... RENAME COLUMN ... TO ...`
 - `ALTER TABLE ... ADD COLUMN ...`
+
+An index names at least one of the table's columns, with a leading dot, and `ADD COLUMN` takes a default for a `NOT NULL` column, which SQLite needs for the existing rows. All of this is checked at compile time, including that each index column belongs to the table:
+
+```swift
+User.index(name: "users_email", columns: .email, isUnique: true)
+User.index(name: "users_name_age", columns: .name, .age)
+
+User.schema.addColumn(Column<String?>(name: "bio"))              // nullable: no default needed
+User.schema.addColumn(Column<Int>(name: "score"), default: 0)    // NOT NULL: default: is required
+```
 
 ## DML
 
@@ -358,7 +369,7 @@ let insertAll = User.insert(users) { user in
 }
 ```
 
-`insert(mode: .orIgnore) { … }` and `insert(users, mode: .orReplace) { … }` choose a conflict mode, and `User.insertDefaultValues()` inserts a row of defaults. An insert takes values, not columns or expressions, since it has no row to read them from.
+`insert(mode: .orIgnore) { … }` and `insert(users, mode: .orReplace) { … }` choose a conflict mode, and `User.insertDefaultValues()` inserts a row of defaults. It has no `onConflict` methods, since SQLite doesn't allow an upsert after `DEFAULT VALUES`. An insert takes values, not columns or expressions, since it has no row to read them from.
 
 ### Update
 
@@ -398,7 +409,7 @@ let delete = User.delete(where: User.active == false)
 
 ### Upsert
 
-`onConflictDoNothing()` skips a row that conflicts, and `onConflictDoNothing(columns: [User.email])` names the conflict target. `onConflictUpdate` updates the existing row instead, with the same block as `update`:
+`onConflictDoNothing()` skips a row that conflicts, and `onConflictDoNothing(columns: .email)` names the conflict target: one or more of the table's columns, with a leading dot, never an empty list. `onConflictUpdate` updates the existing row instead, with the same block as `update`:
 
 ```swift
 let upsert = User
@@ -407,8 +418,8 @@ let upsert = User
         .email("biao@example.com")
         .name("Biao")
     }
-    .onConflictUpdate(columns: [User.id]) {   // the conflict target: columns, not strings
-        .name(User.name.excluded)             // the value the insert tried to write
+    .onConflictUpdate(columns: .id) {   // the conflict target: this table's columns
+        .name(User.name.excluded)       // the value the insert tried to write
     }
 ```
 

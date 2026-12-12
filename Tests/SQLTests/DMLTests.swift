@@ -93,7 +93,7 @@ struct DMLTests {
       .id(1)
         .body("x")
     }
-    .onConflictUpdate(columns: [Note.id]) { .body(Note.body.excluded) }
+    .onConflictUpdate(columns: .id) { .body(Note.body.excluded) }
 
     #expect(
       SQLRenderer().render(insert)
@@ -191,11 +191,11 @@ struct DMLTests {
       Column<String>(name: "name").set("Biao")
       Column<Int>(name: "age").set(18)
     }
-    let doNothing = insert.onConflictDoNothing(columns: [id])
+    let doNothing = insert.onConflictDoNothing(columns: id)
 
     let doUpdate =
       insert
-      .onConflictUpdate(columns: [id]) {
+      .onConflictUpdate(columns: id) {
         Column<String>(name: "name").set(Column<String>(name: "name").excluded)
         Column<Int>(name: "age").set(Column<Int>(name: "age").excluded)
       }
@@ -239,7 +239,7 @@ struct DMLTests {
           id.set(1)
           notes.set("x")
         }
-        .onConflictUpdate(columns: [id]) { notes.set(nil) }
+        .onConflictUpdate(columns: id) { notes.set(nil) }
       )
         == "INSERT INTO \"users\" (\"id\", \"notes\") VALUES (1, 'x') ON CONFLICT (\"id\") DO UPDATE SET \"notes\" = NULL"
     )
@@ -283,7 +283,7 @@ struct DMLTests {
     }
 
     #expect(
-      SQLRenderer().render(insert.onConflictDoNothing(columns: [Note.id, Note.body]))
+      SQLRenderer().render(insert.onConflictDoNothing(columns: .id, .body))
         == "INSERT INTO \"notes\" (\"id\", \"body\") VALUES (1, 'x') ON CONFLICT (\"id\", \"body\") DO NOTHING"
     )
   }
