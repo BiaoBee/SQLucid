@@ -4,6 +4,7 @@
 import SQL
 
 func failure() {
+  // swift-format-ignore
   _ = User.insert {
     .id(1)
     .name(nil)

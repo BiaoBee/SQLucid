@@ -89,11 +89,12 @@ struct DMLTests {
 
   @Test("Macro columns render unqualified in INSERT and SET")
   func testMacroColumnsInInsert() async throws {
+    // swift-format-ignore
     let insert = Note.insert {
       .id(1)
-        .body("x")
+      .body("x")
     }
-    .onConflictUpdate(columns: .id) { .body(Note.body.excluded) }
+    .onConflictUpdate(columns: .id) { _, excluded in .body(excluded.body) }
 
     #expect(
       SQLRenderer().render(insert)
@@ -277,9 +278,10 @@ struct DMLTests {
 
   @Test("Conflict targets are typed columns, rendered unqualified")
   func testConflictTarget() async throws {
+    // swift-format-ignore
     let insert = Note.insert {
       .id(1)
-        .body("x")
+      .body("x")
     }
 
     #expect(

@@ -5,5 +5,10 @@
 import SQL
 
 func failure() {
-  _ = Query { SELECT(*); FROM(User.self); WHERE { User.active }; WHERE { User.active } }
+  _ = Query {
+    SELECT(*)
+    FROM(User.self)
+    WHERE { User.active }
+    WHERE { User.active }
+  }
 }

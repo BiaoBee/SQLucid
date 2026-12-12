@@ -1,6 +1,8 @@
-// delete'"s
-// expected-error: condition
+// delete's condition can't be nil.
+// expected-error: 'nil' cannot be used
 
 import SQL
 
-can"'t be nil.
+func failure() {
+  _ = User.delete(where: Bool.random() ? User.id > 1 : nil)  // error
+}

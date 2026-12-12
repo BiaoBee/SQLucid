@@ -79,17 +79,19 @@ struct PublicAPITests {
         .name("Ada")
       }
     }
+    // swift-format-ignore
     let many = PublicAPIAccount.insert([(2, "Bob"), (3, "Cy")]) { account in
       .id(account.0)
-        .name(account.1)
-        .active(true)
+      .name(account.1)
+      .active(true)
     }
-    .onConflictUpdate(columns: .id) {
-      .name(PublicAPIAccount.name.excluded)
+    .onConflictUpdate(columns: .id) { _, excluded in
+      .name(excluded.name)
     }
+    // swift-format-ignore
     let update = PublicAPIAccount.update(where: PublicAPIAccount.id == 1) {
       .name(PublicAPIAccount.name.upper())
-        .active(PublicAPIAccount.id > 1)
+      .active(PublicAPIAccount.id > 1)
     }
     let renderer = SQLRenderer()
 

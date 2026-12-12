@@ -4,5 +4,8 @@
 import SQL
 
 func failure() {
-  _ = Query { SELECT(*); FROM(User.self) }.leftJoin(Post.self, on: User.id == Post.userId)
+  _ = Query {
+    SELECT(*)
+    FROM(User.self)
+  }.leftJoin(Post.self, on: User.id == Post.userId)
 }

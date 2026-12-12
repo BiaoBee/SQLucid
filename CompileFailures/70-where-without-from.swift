@@ -4,5 +4,8 @@
 import SQL
 
 func failure() {
-  _ = Query { SELECT(*); WHERE { User.active } }
+  _ = Query {
+    SELECT(*)
+    WHERE { User.active }
+  }
 }

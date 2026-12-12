@@ -4,5 +4,5 @@
 import SQL
 
 func failure() {
-  _ = User.insert { .id(1) }.onConflictUpdate { User.name.excluded }
+  _ = User.insert { .id(1) }.onConflictUpdate { User.name }
 }

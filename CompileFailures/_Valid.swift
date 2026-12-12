@@ -4,7 +4,15 @@
 import SQL
 
 func valid() {
-  _ = SQLRenderer().render(Query { SELECT { User.id; COUNT(*) }; FROM(User.self); WHERE { active } })
+  _ = SQLRenderer().render(
+    Query {
+      SELECT {
+        User.id
+        COUNT(*)
+      }
+      FROM(User.self)
+      WHERE { active }
+    })
   _ = Query {
     SELECT(*)
     FROM(User.self)
@@ -18,7 +26,10 @@ func valid() {
     }
     WHERE {
       User.flag == true
-      OR { User.email == nil; NOT { User.active } }
+      OR {
+        User.email == nil
+        NOT { User.active }
+      }
     }
   }
   _ = name == "x"
@@ -34,6 +45,7 @@ func valid() {
   _ = User.delete(where: User.id < 1)
   _ = User.delete()
   let maybe: String? = nil
+  // swift-format-ignore
   _ = User.update(where: User.active) {
     .id(User.name.length())
     .email(User.name)
@@ -43,6 +55,7 @@ func valid() {
     }
   }
   _ = User.update(mode: .orIgnore) { .email(nil) }
+  // swift-format-ignore
   _ = User.update(where: User.id == 1) { old in
     .name(old.name.upper())
     .email(old.email.coalesce(with: old.name))
@@ -58,6 +71,7 @@ func valid() {
     WHERE { email == nil && email != "x" && email.isNot(name) && parentId > 1 }
   }
   _ = age == parentId && parentId == age && parentId.isIn([1]) && email.like("a%")
+  // swift-format-ignore
   _ = User.insert(mode: .orIgnore) {
     .id(1)
     .name("Ada")
@@ -66,10 +80,15 @@ func valid() {
       .flag(maybe.isEmpty)
     }
   }
-  .onConflictUpdate(columns: .id) { .name(User.name.excluded) }
+  .onConflictUpdate(columns: .id) { old, excluded in
+    .name(excluded.name)
+    .email(old.email.coalesce(with: excluded.email))
+  }
+  _ = User.insert { .id(1) }.onConflictUpdate { _, excluded in .flag(excluded.flag) }
   _ = User.insert { .id(1) }.onConflictDoNothing()
   _ = User.insert { .id(1) }.onConflictDoNothing(columns: .id, .name)
   _ = User.insert { .id(1) }.onConflictUpdate { .name("x") }
+  // swift-format-ignore
   _ = User.insert([(1, "Ada"), (2, "Bob")]) { user in
     .id(user.0)
     .name(user.1)

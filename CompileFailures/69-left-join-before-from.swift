@@ -5,5 +5,9 @@
 import SQL
 
 func failure() {
-  _ = Query { SELECT(*); LEFT_JOIN(Post.self) { User.id == Post.userId }; FROM(User.self) }
+  _ = Query {
+    SELECT(*)
+    LEFT_JOIN(Post.self) { User.id == Post.userId }
+    FROM(User.self)
+  }
 }

@@ -112,6 +112,7 @@
     private func makeDatabaseWithSamples() throws -> SQLiteDatabase {
       let database = try SQLiteDatabase()
       try database.run(renderer.renderCreateTable(Sample.schema))
+      // swift-format-ignore
       try database.run(
         renderer.render(
           Sample.insert([
@@ -122,12 +123,12 @@
             Sample(id: 5, n: nil, m: 5, x: nil, label: nil, alt: "B", delta: nil),
           ]) { sample in
             .id(sample.id)
-              .n(sample.n)
-              .m(sample.m)
-              .x(sample.x)
-              .label(sample.label)
-              .alt(sample.alt)
-              .delta(sample.delta)
+            .n(sample.n)
+            .m(sample.m)
+            .x(sample.x)
+            .label(sample.label)
+            .alt(sample.alt)
+            .delta(sample.delta)
           }
         )
       )
@@ -143,12 +144,13 @@
     private func makeDatabaseWithUsers() throws -> SQLiteDatabase {
       let database = try SQLiteDatabase()
       try database.run(renderer.renderCreateTable(User.schema))
+      // swift-format-ignore
       try database.run(
         renderer.render(
           User.insert([(1, "a@example.com", 30), (2, "b@example.com", 17)]) { user in
             .id(user.0)
-              .email(user.1)
-              .age(user.2)
+            .email(user.1)
+            .age(user.2)
           }
         )
       )
@@ -168,12 +170,13 @@
     func testConstraints() throws {
       let database = try makeDatabaseWithUsers()
 
+      // swift-format-ignore
       #expect(throws: SQLiteError.self) {
         try database.run(
           renderer.render(
             User.insert {
               .id(3)
-                .email("a@example.com")
+              .email("a@example.com")
             }
           )
         )
@@ -185,10 +188,11 @@
       let database = try SQLiteDatabase()
       try database.run(renderer.renderCreateTable(Membership.schema))
 
+      // swift-format-ignore
       let insert = renderer.render(
         Membership.insert {
           .userId(1)
-            .role("admin")
+          .role("admin")
         })
       try database.run(insert)
 
@@ -201,11 +205,12 @@
     func testReservedWordColumns() throws {
       let database = try SQLiteDatabase()
       try database.run(renderer.renderCreateTable(Reserved.schema))
+      // swift-format-ignore
       try database.run(
         renderer.render(
           Reserved.insert {
             .order(1)
-              .default("x")
+            .default("x")
           }))
 
       let query = Reserved.schema.select([Reserved.order, Reserved.default])
@@ -255,9 +260,10 @@
       #expect(try database.run("SELECT name FROM users WHERE id = 1") == [["Adult"]])
       #expect(try database.run("SELECT name FROM users WHERE id = 2") == [["Anonymous"]])
 
+      // swift-format-ignore
       let conflicting = User.insert {
         .id(1)
-          .email("new@example.com")
+        .email("new@example.com")
       }
 
       try database.run(renderer.render(conflicting.onConflictDoNothing(columns: .id)))
@@ -265,10 +271,24 @@
 
       try database.run(
         renderer.render(
-          conflicting.onConflictUpdate(columns: .id) {
-            .email(User.email.excluded)
+          conflicting.onConflictUpdate(columns: .id) { _, excluded in
+            .email(excluded.email)
           }))
       #expect(try database.run("SELECT email FROM users WHERE id = 1") == [["new@example.com"]])
+
+      // old is the row already in the table, excluded the one the insert tried to write.
+      // swift-format-ignore
+      try database.run(
+        renderer.render(
+          User.insert { .id(1).email("newer@example.com").name("Ada") }
+            .onConflictUpdate { old, excluded in
+              .name(excluded.name.upper())
+              .notes(old.email.coalesce(with: excluded.email))
+              .email(excluded.email.lower())
+            }))
+      #expect(
+        try database.run("SELECT name, notes, email FROM users WHERE id = 1")
+          == [["ADA", "new@example.com", "newer@example.com"]])
 
       // Ages are 30 and 17, so both conditions sit on their boundary.
       try database.run(renderer.render(User.delete(where: User.age <= 17)))
@@ -282,13 +302,14 @@
       let users: [(Int, String, Int?, String?)] = [
         (3, "c@example.com", nil, "note"), (4, "d@example.com", 40, nil),
       ]
+      // swift-format-ignore
       try database.run(
         renderer.render(
           User.insert(users) { user in
             .id(user.0)
-              .email(user.1)
-              .age(user.2)
-              .notes(user.3)
+            .email(user.1)
+            .age(user.2)
+            .notes(user.3)
           }
         )
       )
@@ -351,12 +372,13 @@
         renderer.render(
           User.update(where: User.id == 1) { .notes("old") }))
 
+      // swift-format-ignore
       try database.run(
         renderer.render(
           User
             .insert {
               .id(1)
-                .email("z@example.com")
+              .email("z@example.com")
             }
             .onConflictUpdate(columns: .id) { .notes(nil) }
         )
@@ -370,11 +392,12 @@
       let database = try SQLiteDatabase()
       try database.run(renderer.renderCreateTable(Post.schema))
 
+      // swift-format-ignore
       try database.run(
         renderer.render(
           Post.insert(["a", "b"]) { title in
             .userId(1)
-              .title(title)
+            .title(title)
           }))
 
       #expect(
@@ -473,11 +496,12 @@
       let database = try makeDatabaseWithUsers()
 
       // Swaps name and email: the second line reads the old name, not the one the first set.
+      // swift-format-ignore
       try database.run(
         renderer.render(
           User.update(where: User.id == 1) { old in
             .name(old.email)
-              .email(old.name.upper())
+            .email(old.name.upper())
           }))
       try database.run(renderer.render(User.update { old in .age(old.age.coalesce(with: 0)) }))
 
@@ -546,12 +570,13 @@
     func testOperandPredicates() throws {
       let database = try makeDatabaseWithUsers()
       // Row 3's age equals its id, and sits on the lower bound of [id, LENGTH(email)].
+      // swift-format-ignore
       try database.run(
         renderer.render(
           User.insert {
             .id(3)
-              .email("c@example.com")
-              .age(3)
+            .email("c@example.com")
+            .age(3)
           }))
       try database.run(
         renderer.render(
@@ -734,12 +759,13 @@
     func testJoinOptionalForeignKey() throws {
       let database = try makeDatabaseWithUsers()
       try database.run(renderer.renderCreateTable(Tag.schema))
+      // swift-format-ignore
       try database.run(
         renderer.render(
           Tag.insert([Tag(ownerId: 2, label: "b"), Tag(ownerId: nil, label: "none")]) {
             tag in
             .ownerId(tag.ownerId)
-              .label(tag.label)
+            .label(tag.label)
           }))
 
       for condition in [User.id == Tag.ownerId, Tag.ownerId == User.id] {
@@ -824,12 +850,13 @@
     func testJoin() throws {
       let database = try makeDatabaseWithUsers()
       try database.run(renderer.renderCreateTable(Post.schema))
+      // swift-format-ignore
       try database.run(
         renderer.render(
           Post.insert {
             .id(9)
-              .userId(2)
-              .title("Hi")
+            .userId(2)
+            .title("Hi")
           }))
 
       let user = User.as("u")
@@ -847,12 +874,13 @@
     func testLeftJoin() throws {
       let database = try makeDatabaseWithUsers()
       try database.run(renderer.renderCreateTable(Post.schema))
+      // swift-format-ignore
       try database.run(
         renderer.render(
           Post.insert {
             .id(9)
-              .userId(2)
-              .title("Hi")
+            .userId(2)
+            .title("Hi")
           }))
 
       let user = User.as("u")
@@ -873,6 +901,7 @@
     func testSelfJoin() throws {
       let database = try SQLiteDatabase()
       try database.run(renderer.renderCreateTable(Employee.schema))
+      // swift-format-ignore
       try database.run(
         renderer.render(
           Employee.insert([
@@ -881,8 +910,8 @@
             Employee(id: 3, name: "Cy", managerId: 1),
           ]) { employee in
             .id(employee.id)
-              .name(employee.name)
-              .managerId(employee.managerId)
+            .name(employee.name)
+            .managerId(employee.managerId)
           }))
 
       let manager = Employee.as("m")
@@ -933,12 +962,13 @@
     func testQueryDSL() throws {
       let database = try makeDatabaseWithUsers()
       try database.run(renderer.renderCreateTable(Post.schema))
+      // swift-format-ignore
       try database.run(
         renderer.render(
           Post.insert([(1, "Swift"), (2, "SQL")]) { post in
             .id(post.0)
-              .userId(post.0)
-              .title(post.1)
+            .userId(post.0)
+            .title(post.1)
           }))
       try database.run("UPDATE users SET notes = 'n' WHERE id = 1")
 

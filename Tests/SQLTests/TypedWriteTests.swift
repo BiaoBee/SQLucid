@@ -79,11 +79,12 @@ struct TypedWriteTests {
 
   @Test("old is the row before the update, rendered as the table's columns")
   func testOldRow() {
+    // swift-format-ignore
     #expect(
       renderer.render(
         Item.update(where: Item.id == 1) { old in
           .name(old.name.upper())
-            .note(old.note.coalesce(with: old.name))
+          .note(old.note.coalesce(with: old.name))
         })
         == #"UPDATE "items" SET "name" = UPPER("items"."name"), "note" = COALESCE("items"."note", "items"."name") WHERE ("items"."id" = 1)"#
     )
@@ -93,6 +94,25 @@ struct TypedWriteTests {
     #expect(
       renderer.render(Item.update { old in .name(old.name.lower()) })
         == renderer.render(Item.update { .name(Item.name.lower()) }))
+  }
+
+  @Test("An upsert reads old as the table's columns and excluded as SQLite's excluded row")
+  func testUpsertRows() {
+    // swift-format-ignore
+    #expect(
+      renderer.render(
+        Item.insert { .id(1).name("a") }
+          .onConflictUpdate(columns: .id) { old, excluded in
+            .name(excluded.name.upper())
+            .note(old.note.coalesce(with: excluded.name))
+          })
+        == #"INSERT INTO "items" ("id", "name") VALUES (1, 'a') ON CONFLICT ("id") DO UPDATE SET "name" = UPPER(excluded."name"), "note" = COALESCE("items"."note", excluded."name")"#
+    )
+    #expect(
+      renderer.render(
+        Item.insert { .id(1) }.onConflictUpdate { _, excluded in .flag(excluded.flag) })
+        == #"INSERT INTO "items" ("id") VALUES (1) ON CONFLICT DO UPDATE SET "flag" = excluded."flag""#
+    )
   }
 
   @Test("Every typed write keeps its conflict mode")
@@ -117,7 +137,7 @@ struct TypedWriteTests {
   @Test("A statement renders the same through DMLStatement")
   func testThroughDMLStatement() {
     let upsert = Item.insert(mode: .orIgnore) { .id(1).name("a") }
-      .onConflictUpdate(columns: .id) { .name(Item.name.excluded) }
+      .onConflictUpdate(columns: .id) { _, excluded in .name(excluded.name) }
     let skip = Item.insert { .id(1) }.onConflictDoNothing(columns: .id)
     let defaults = Item.insertDefaultValues(mode: .orReplace)
     let update = Item.update(where: Item.id == 1, mode: .orAbort) { .flag(false) }

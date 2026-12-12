@@ -5,5 +5,10 @@
 import SQL
 
 func failure() {
-  _ = Query { SELECT(*); FROM(User.self); WHERE { User.active }; JOIN(Post.self) { User.id == Post.userId } }
+  _ = Query {
+    SELECT(*)
+    FROM(User.self)
+    WHERE { User.active }
+    JOIN(Post.self) { User.id == Post.userId }
+  }
 }

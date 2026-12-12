@@ -4,5 +4,8 @@
 import SQL
 
 func failure(flag: Bool) {
-  _ = Query { SELECT { if flag { User.id } }; FROM(User.self) }
+  _ = Query {
+    SELECT { if flag { User.id } }
+    FROM(User.self)
+  }
 }

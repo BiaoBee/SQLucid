@@ -38,4 +38,5 @@ func becomesInternal(insert: InsertStatement<User>, query: Query) {
   _ = AssignmentBuilder.self  // error
   _ = DMLStatement.Kind.self  // error
   _ = AlterTableOperation.self  // error
+  _ = User.name.excluded  // error
 }

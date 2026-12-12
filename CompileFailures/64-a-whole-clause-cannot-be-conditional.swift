@@ -4,5 +4,9 @@
 import SQL
 
 func failure(flag: Bool) {
-  _ = Query { SELECT(*); FROM(User.self); if flag { WHERE { User.active } } }
+  _ = Query {
+    SELECT(*)
+    FROM(User.self)
+    if flag { WHERE { User.active } }
+  }
 }

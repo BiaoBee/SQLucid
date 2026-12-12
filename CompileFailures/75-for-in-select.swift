@@ -4,5 +4,8 @@
 import SQL
 
 func failure(ids: [Int]) {
-  _ = Query { SELECT { for _ in ids { User.id } }; FROM(User.self) }
+  _ = Query {
+    SELECT { for _ in ids { User.id } }
+    FROM(User.self)
+  }
 }

@@ -4,5 +4,13 @@
 import SQL
 
 func failure(flag: Bool) {
-  _ = Query { SELECT { switch flag { case true: User.id; case false: User.name } }; FROM(User.self) }
+  _ = Query {
+    SELECT {
+      switch flag {
+      case true: User.id
+      case false: User.name
+      }
+    }
+    FROM(User.self)
+  }
 }

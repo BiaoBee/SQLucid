@@ -126,6 +126,9 @@ public struct InsertStatement<Table>: Sendable {
   }
 }
 
+// The two `onConflictUpdate(_:)` overloads differ only in their block's parameters, which picks
+// one unambiguously.
+// swift-format-ignore: AmbiguousTrailingClosureOverload
 extension InsertStatement where Table: SQLWritableTable {
   /// On a conflict, keeps the existing row. `columns` is the conflict target, a primary key or
   /// unique columns of the table, each written with a leading dot: `columns: .id` or
@@ -137,30 +140,56 @@ extension InsertStatement where Table: SQLWritableTable {
   }
 
   /// On a conflict with any constraint, updates the existing row, as the other
-  /// `onConflictUpdate` does.
+  /// `onConflictUpdate` methods do.
   public func onConflictUpdate(
     @ColumnValuesBuilder<Table.UpdateValues> _ content: () -> Table.UpdateValues
   ) -> InsertStatement {
     onConflictUpdate(columns: nil, assignments: content()._assignments)
   }
 
-  /// On a conflict, updates the existing row, setting a column on each line:
-  ///
-  /// ```swift
-  /// User.insert { … }.onConflictUpdate(columns: .id) {
-  ///   .name(User.name.excluded)
-  /// }
-  /// ```
-  ///
-  /// `columns` is the conflict target, as in `onConflictDoNothing`. `excluded` is the value the
-  /// insert tried to write. At least one line must remain after `if`, or building the statement
-  /// stops.
+  /// On a conflict with any constraint, updates the existing row from `old` and `excluded`, as
+  /// the other `onConflictUpdate` methods do.
+  public func onConflictUpdate(
+    @ColumnValuesBuilder<Table.UpdateValues> _ content: (
+      SQLOldRow<Table>, SQLExcludedRow<Table>
+    ) -> Table.UpdateValues
+  ) -> InsertStatement {
+    onConflictUpdate(
+      columns: nil, assignments: content(SQLOldRow(), SQLExcludedRow())._assignments)
+  }
+
+  /// On a conflict, updates the existing row, setting a column on each line, as `update` does.
+  /// `columns` is the conflict target, as in `onConflictDoNothing`. At least one line must remain
+  /// after `if`, or building the statement stops. To read the row the insert tried to write, take
+  /// `old` and `excluded`, as in the other form.
   public func onConflictUpdate(
     columns first: Table.Columns, _ rest: Table.Columns...,
     @ColumnValuesBuilder<Table.UpdateValues> set content: () -> Table.UpdateValues
   ) -> InsertStatement {
     onConflictUpdate(
       columns: ([first] + rest).map(\._column), assignments: content()._assignments)
+  }
+
+  /// On a conflict, updates the existing row from `old`, the row already in the table, and
+  /// `excluded`, the row the insert tried to write:
+  ///
+  /// ```swift
+  /// User.insert { … }.onConflictUpdate(columns: .id) { old, excluded in
+  ///   .name(excluded.name)
+  ///   .notes(old.notes.coalesce(with: excluded.notes))
+  /// }
+  /// ```
+  ///
+  /// Write `_` for the one a block doesn't use: `{ _, excluded in … }`.
+  public func onConflictUpdate(
+    columns first: Table.Columns, _ rest: Table.Columns...,
+    @ColumnValuesBuilder<Table.UpdateValues> set content: (
+      SQLOldRow<Table>, SQLExcludedRow<Table>
+    ) -> Table.UpdateValues
+  ) -> InsertStatement {
+    onConflictUpdate(
+      columns: ([first] + rest).map(\._column),
+      assignments: content(SQLOldRow(), SQLExcludedRow())._assignments)
   }
 }
 
@@ -333,7 +362,9 @@ extension Column where T: SQLRepresentable {
     ColumnAssignment(column: name, table: table, value: expression.node)
   }
 
-  public var excluded: SQLExpression<T> {
+  /// The value an upsert tried to write to this column. Public code reads it through the
+  /// `excluded` row of `onConflictUpdate`, which exists only there.
+  var excluded: SQLExpression<T> {
     SQLExpression(.excludedColumn(ColumnReference(table: table, name: name)))
   }
 }
@@ -390,6 +421,31 @@ public struct SQLOldRow<Table: SQLWritableTable> {
   /// its parameters.
   @available(*, unavailable, message: "not a column of this table")
   public subscript(dynamicMember name: String) -> Column<String> {
+    fatalError()
+  }
+}
+
+/// The row an upsert tried to insert, passed as `excluded` to
+/// `onConflictUpdate { old, excluded in … }`. `excluded.name` renders as SQLite's
+/// `excluded."name"`. It exists only inside that block, so it can't be read where there is no
+/// excluded row, and has only the inserted table's columns.
+@dynamicMemberLookup
+public struct SQLExcludedRow<Table: SQLWritableTable> {
+  let row: Table.Aliased
+
+  init() {
+    row = Table.`as`(Table.schema.name)
+  }
+
+  public subscript<Value>(dynamicMember column: KeyPath<Table.Aliased, Column<Value>>)
+    -> SQLExpression<Value>
+  {
+    row[keyPath: column].excluded
+  }
+
+  /// Catches a name that isn't a column, such as `excluded.titel`, so the error is on that name.
+  @available(*, unavailable, message: "not a column of this table")
+  public subscript(dynamicMember name: String) -> SQLExpression<String> {
     fatalError()
   }
 }

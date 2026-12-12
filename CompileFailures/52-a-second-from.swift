@@ -5,5 +5,9 @@
 import SQL
 
 func failure() {
-  _ = Query { SELECT { User.id }; FROM(User.self); FROM(Post.self) }
+  _ = Query {
+    SELECT { User.id }
+    FROM(User.self)
+    FROM(Post.self)
+  }
 }
