@@ -57,14 +57,16 @@ func parseOptions(from node: AttributeSyntax) throws -> SchemaOptions {
 }
 
 /// Names `@Schema` generates: `schema` and `as(_:)` on the struct, `sqlAlias` on `Aliased`,
-/// `_assignments` and `_setting(_:)` on `Values`, and the nested types themselves. `Columns`
-/// has `_column`, but its column members are static, so a column can still be named that.
+/// `_assignments` and `_setting(_:)` on `Values`, and the nested types and type aliases
+/// themselves. `Columns` has `_column`, but its column members are static, so a column can still
+/// be named that.
 let reservedPropertyNames: Set<String> = [
   "schema", "as", "sqlAlias", "_assignments", "_setting", "Values", "Aliased", "Columns",
+  "InsertValues", "UpdateValues",
 ]
 
 /// The nested types `@Schema` generates. Inside the struct, these names mean the generated types.
-let generatedTypeNames = ["Values", "Aliased", "Columns"]
+let generatedTypeNames = ["Values", "Aliased", "Columns", "InsertValues", "UpdateValues"]
 
 /// Stops on a nested type that would clash with a generated one.
 func checkNestedTypeNames(in structDecl: StructDeclSyntax) throws {

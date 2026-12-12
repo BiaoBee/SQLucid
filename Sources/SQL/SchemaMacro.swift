@@ -16,7 +16,8 @@
 /// ```
 ///
 /// It generates a typed column for each property, such as `User.name`, the table's `schema`,
-/// `User.as("u")` for an alias, a `Values` type for the `.name(…)` lines of writes, a `Columns`
+/// `User.as("u")` for an alias, a `Values` type for the `.name(…)` lines of writes, with
+/// `InsertValues` and `UpdateValues` aliases for inserts and updates, a `Columns`
 /// type for naming columns with a leading dot, as in `User.index(name: "users_name", columns:
 /// .name)`, and conformances to `SQLTable` and `SQLWritableTable`.
 ///

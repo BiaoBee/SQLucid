@@ -77,6 +77,24 @@ struct TypedWriteTests {
         == #"UPDATE "items" SET "flag" = TRUE, "name" = 'new' WHERE ("items"."id" = 1)"#)
   }
 
+  @Test("old is the row before the update, rendered as the table's columns")
+  func testOldRow() {
+    #expect(
+      renderer.render(
+        Item.update(where: Item.id == 1) { old in
+          .name(old.name.upper())
+            .note(old.note.coalesce(with: old.name))
+        })
+        == #"UPDATE "items" SET "name" = UPPER("items"."name"), "note" = COALESCE("items"."note", "items"."name") WHERE ("items"."id" = 1)"#
+    )
+    #expect(
+      renderer.render(Item.update(mode: .orIgnore) { .flag($0.flag == false) })
+        == #"UPDATE OR IGNORE "items" SET "flag" = ("items"."flag" = FALSE)"#)
+    #expect(
+      renderer.render(Item.update { old in .name(old.name.lower()) })
+        == renderer.render(Item.update { .name(Item.name.lower()) }))
+  }
+
   @Test("Every typed write keeps its conflict mode")
   func testModes() {
     #expect(

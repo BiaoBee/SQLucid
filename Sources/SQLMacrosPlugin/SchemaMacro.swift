@@ -89,9 +89,11 @@ public struct SchemaMacro: MemberMacro {
 
     // One method per column, both static and instance, so a block's first line can start with a
     // dot, `.id(1)`, and each next line continues the chain: `.name("Ada")`. Each takes a value,
-    // or a column or expression of the column's type, and an optional column also takes a
-    // non-optional column or expression. The operand is `some SQLOperand<…>` rather than a named
-    // generic, which a user type of the same name would shadow.
+    // and under `SQLWrite.Update` also a column or expression of the column's type, and an
+    // optional column also a non-optional column or expression. Under `SQLWrite.Insert`, a column
+    // or expression finds an unavailable method that says an insert takes values. The operand is
+    // `some SQLOperand<…>` rather than a named generic, which a user type of the same name would
+    // shadow, and the mode is `_Mode` for the same reason.
     let typeName = structDecl.name.text
     let valuesMethods = columns.map { column -> String in
       let columnType = column.isOptional ? "\(column.type)?" : column.type
@@ -102,14 +104,16 @@ public struct SchemaMacro: MemberMacro {
       }
       let operandMethods = operandTypes.map { operandType in
         """
-            \(accessPrefix)static func \(name)(_ value: some SQLOperand<\(operandType)>) -> Values {
+            \(accessPrefix)static func \(name)(_ value: some SQLOperand<\(operandType)>) -> Values where _Mode == SQLWrite.Update {
                 Values().\(name)(value)
             }
-            \(accessPrefix)func \(name)(_ value: some SQLOperand<\(operandType)>) -> Values {
+            \(accessPrefix)func \(name)(_ value: some SQLOperand<\(operandType)>) -> Values where _Mode == SQLWrite.Update {
                 _setting(\(typeName).\(name).set(value))
             }
         """
       }.joined(separator: "\n")
+      let insertTakesValues = swiftStringLiteral(
+        "an insert takes values, not columns or expressions: it has no row to read them from")
       // Without these, a wrong value on a block's first line reports that the instance method
       // can't be used on the type, which names neither the column nor its type.
       let unescapedName = name.replacingOccurrences(of: "`", with: "")
@@ -130,12 +134,20 @@ public struct SchemaMacro: MemberMacro {
                 _setting(\(typeName).\(name).set(value))
             }
         \(operandMethods)
+            @available(*, unavailable, message: \(insertTakesValues))
+            \(accessPrefix)static func \(name)(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                Values()
+            }
+            @available(*, unavailable, message: \(insertTakesValues))
+            \(accessPrefix)func \(name)(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                Values()
+            }
         """
     }.joined(separator: "\n")
 
     let valuesMember = DeclSyntax(
       stringLiteral: """
-        \(accessPrefix)struct Values: SQLColumnValues {
+        \(accessPrefix)struct Values<_Mode>: SQLColumnValues {
             \(accessPrefix)var _assignments: [ColumnAssignment] = []
             \(accessPrefix)init() {}
         \(valuesMethods)
@@ -161,7 +173,13 @@ public struct SchemaMacro: MemberMacro {
         """
     )
 
-    return columnMembers + [schemaMember, aliasedMember, asMember, valuesMember, columnsMember]
+    let valuesAliases = [
+      DeclSyntax(stringLiteral: "\(accessPrefix)typealias InsertValues = Values<SQLWrite.Insert>"),
+      DeclSyntax(stringLiteral: "\(accessPrefix)typealias UpdateValues = Values<SQLWrite.Update>"),
+    ]
+
+    return columnMembers + [schemaMember, aliasedMember, asMember, valuesMember] + valuesAliases
+      + [columnsMember]
   }
 
   public static func expansion(

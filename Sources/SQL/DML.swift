@@ -139,7 +139,7 @@ extension InsertStatement where Table: SQLWritableTable {
   /// On a conflict with any constraint, updates the existing row, as the other
   /// `onConflictUpdate` does.
   public func onConflictUpdate(
-    @ColumnValuesBuilder<Table.Values> _ content: () -> Table.Values
+    @ColumnValuesBuilder<Table.UpdateValues> _ content: () -> Table.UpdateValues
   ) -> InsertStatement {
     onConflictUpdate(columns: nil, assignments: content()._assignments)
   }
@@ -157,7 +157,7 @@ extension InsertStatement where Table: SQLWritableTable {
   /// stops.
   public func onConflictUpdate(
     columns first: Table.Columns, _ rest: Table.Columns...,
-    @ColumnValuesBuilder<Table.Values> set content: () -> Table.Values
+    @ColumnValuesBuilder<Table.UpdateValues> set content: () -> Table.UpdateValues
   ) -> InsertStatement {
     onConflictUpdate(
       columns: ([first] + rest).map(\._column), assignments: content()._assignments)
@@ -341,9 +341,9 @@ extension Column where T: SQLRepresentable {
 // MARK: - Writing to a table
 
 /// The `.column(…)` lines of an `insert`, `update` or `onConflictUpdate` block. `@Schema`
-/// generates a conforming `Values` type with one method per column, such as `.name("Ada")`, so
-/// each line takes its column's type. Its members start with `_`, since columns share the
-/// namespace.
+/// generates a conforming `Values<Mode>` type with one method per column, such as `.name("Ada")`,
+/// so each line takes its column's type. Under `SQLWrite.Update`, a line also takes a column or
+/// an expression. Its members start with `_`, since columns share the namespace.
 public protocol SQLColumnValues: Sendable {
   init()
   var _assignments: [ColumnAssignment] { get set }
@@ -367,11 +367,55 @@ public protocol SQLTableColumns: Sendable {
   var _column: any ColumnRepresentable { get }
 }
 
+/// The row before an update, passed as `old` to `User.update(where:) { old in … }`. `old.name`
+/// is the table's `name` column, so it renders as `User.name` does, and reads the value the row
+/// had before the update.
+@dynamicMemberLookup
+public struct SQLOldRow<Table: SQLWritableTable> {
+  /// The table under its own name, so its columns render as the table's.
+  let row: Table.Aliased
+
+  init() {
+    row = Table.`as`(Table.schema.name)
+  }
+
+  public subscript<Value>(dynamicMember column: KeyPath<Table.Aliased, Column<Value>>)
+    -> Column<Value>
+  {
+    row[keyPath: column]
+  }
+
+  /// Catches a name that isn't a column, such as `old.titel`, so the error is on that name.
+  /// Without it, the update's block fails to type-check, and the compiler blames the number of
+  /// its parameters.
+  @available(*, unavailable, message: "not a column of this table")
+  public subscript(dynamicMember name: String) -> Column<String> {
+    fatalError()
+  }
+}
+
+/// Marks what a block of `.column(…)` lines writes, as the generated `Values<Mode>` type's
+/// parameter: `Values<SQLWrite.Insert>` takes only values, since an insert has no row to read a
+/// column from, and `Values<SQLWrite.Update>` also takes columns and expressions.
+public enum SQLWrite {
+  public enum Insert {}
+  public enum Update {}
+}
+
 /// A table that can be written with `.column(…)` lines, and whose columns can be named with a
 /// leading dot, `.email`. `@Schema` adds this conformance.
 public protocol SQLWritableTable: SQLTable {
-  associatedtype Values: SQLColumnValues
+  /// The lines of an `insert`, which take values only: `Values<SQLWrite.Insert>`.
+  associatedtype InsertValues: SQLColumnValues
+  /// The lines of an `update` or `onConflictUpdate`, which also take columns and expressions:
+  /// `Values<SQLWrite.Update>`.
+  associatedtype UpdateValues: SQLColumnValues
   associatedtype Columns: SQLTableColumns
+  /// The table under an alias. Under the table's own name, it gives `old` in an update its
+  /// columns.
+  associatedtype Aliased: SQLTableAlias where Aliased.Table == Self
+
+  static func `as`(_ alias: String) -> Aliased
 }
 
 extension SQLWritableTable {
@@ -391,7 +435,7 @@ extension SQLWritableTable {
   /// the statement stops: `insertDefaultValues()` inserts a row of defaults.
   public static func insert(
     mode: InsertMode = .insert,
-    @ColumnValuesBuilder<Values> _ content: () -> Values
+    @ColumnValuesBuilder<InsertValues> _ content: () -> InsertValues
   ) -> InsertStatement<Self> {
     schema.insertStatement(rows: [content()._assignments], mode: mode)
   }
@@ -410,7 +454,7 @@ extension SQLWritableTable {
   public static func insert<Row>(
     _ rows: some Sequence<Row>,
     mode: InsertMode = .insert,
-    @ColumnValuesBuilder<Values> _ content: (Row) -> Values
+    @ColumnValuesBuilder<InsertValues> _ content: (Row) -> InsertValues
   ) -> InsertStatement<Self> {
     schema.insertStatement(rows: rows.map { content($0)._assignments }, mode: mode)
   }
@@ -427,9 +471,18 @@ extension SQLWritableTable {
   /// one.
   public static func update(
     mode: UpdateMode = .update,
-    @ColumnValuesBuilder<Values> _ content: () -> Values
+    @ColumnValuesBuilder<UpdateValues> _ content: () -> UpdateValues
   ) -> UpdateStatement {
     schema.update(assignments: content()._assignments, whereClause: nil, mode: mode)
+  }
+
+  /// Updates every row, building values from `old`, the row before the update, as
+  /// `update(where:)` does.
+  public static func update(
+    mode: UpdateMode = .update,
+    @ColumnValuesBuilder<UpdateValues> _ content: (SQLOldRow<Self>) -> UpdateValues
+  ) -> UpdateStatement {
+    schema.update(assignments: content(SQLOldRow())._assignments, whereClause: nil, mode: mode)
   }
 
   /// Updates the rows that match `condition`, setting a column on each line:
@@ -449,9 +502,30 @@ extension SQLWritableTable {
   public static func update(
     where condition: some SQLOperand<Bool>,
     mode: UpdateMode = .update,
-    @ColumnValuesBuilder<Values> _ content: () -> Values
+    @ColumnValuesBuilder<UpdateValues> _ content: () -> UpdateValues
   ) -> UpdateStatement {
     schema.update(assignments: content()._assignments, whereClause: condition.node, mode: mode)
+  }
+
+  /// Updates the rows that match `condition`, building values from `old`, the row before the
+  /// update:
+  ///
+  /// ```swift
+  /// User.update(where: User.id == 1) { old in
+  ///   .name(old.name.upper())
+  ///   .email(old.email.lower())
+  /// }
+  /// ```
+  ///
+  /// `old.name` renders as `User.name` does. Every line reads the old row, even after an earlier
+  /// line sets the same column, so `.a(old.b)` and `.b(old.a)` swap two columns.
+  public static func update(
+    where condition: some SQLOperand<Bool>,
+    mode: UpdateMode = .update,
+    @ColumnValuesBuilder<UpdateValues> _ content: (SQLOldRow<Self>) -> UpdateValues
+  ) -> UpdateStatement {
+    schema.update(
+      assignments: content(SQLOldRow())._assignments, whereClause: condition.node, mode: mode)
   }
 
   /// Deletes every row. The condition on `delete(where:)` is required, so a missing condition

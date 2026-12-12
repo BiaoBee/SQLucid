@@ -468,6 +468,24 @@
       }
     }
 
+    @Test("An update builds on the old row, and every line reads it before the update")
+    func testUpdateFromOldRow() throws {
+      let database = try makeDatabaseWithUsers()
+
+      // Swaps name and email: the second line reads the old name, not the one the first set.
+      try database.run(
+        renderer.render(
+          User.update(where: User.id == 1) { old in
+            .name(old.email)
+              .email(old.name.upper())
+          }))
+      try database.run(renderer.render(User.update { old in .age(old.age.coalesce(with: 0)) }))
+
+      #expect(
+        try database.run("SELECT name, email, age FROM users ORDER BY id")
+          == [["a@example.com", "ANONYMOUS", "30"], ["Anonymous", "b@example.com", "17"]])
+    }
+
     @Test("Columns allowed by ADD COLUMN are accepted")
     func testAddColumnAccepted() throws {
       let database = try makeDatabaseWithUsers()

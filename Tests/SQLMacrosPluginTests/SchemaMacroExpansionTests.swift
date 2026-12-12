@@ -55,7 +55,7 @@ struct SchemaMacroExpansionTests {
                 Aliased(sqlAlias: alias)
             }
 
-            public struct Values: SQLColumnValues {
+            public struct Values<_Mode>: SQLColumnValues {
                 public var _assignments: [ColumnAssignment] = []
                 public init() {
                 }
@@ -73,11 +73,19 @@ struct SchemaMacroExpansionTests {
                 public func id(_ value: Int) -> Values {
                     _setting(User.id.set(value))
                 }
-                public static func id(_ value: some SQLOperand<Int>) -> Values {
+                public static func id(_ value: some SQLOperand<Int>) -> Values where _Mode == SQLWrite.Update {
                     Values().id(value)
                 }
-                public func id(_ value: some SQLOperand<Int>) -> Values {
+                public func id(_ value: some SQLOperand<Int>) -> Values where _Mode == SQLWrite.Update {
                     _setting(User.id.set(value))
+                }
+                @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+                public static func id(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                    Values()
+                }
+                @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+                public func id(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                    Values()
                 }
                 @available(*, unavailable, message: "'name' is a column of type String?")
                 public static func name<T>(_ value: T) -> Values {
@@ -93,17 +101,25 @@ struct SchemaMacroExpansionTests {
                 public func name(_ value: String?) -> Values {
                     _setting(User.name.set(value))
                 }
-                public static func name(_ value: some SQLOperand<String?>) -> Values {
+                public static func name(_ value: some SQLOperand<String?>) -> Values where _Mode == SQLWrite.Update {
                     Values().name(value)
                 }
-                public func name(_ value: some SQLOperand<String?>) -> Values {
+                public func name(_ value: some SQLOperand<String?>) -> Values where _Mode == SQLWrite.Update {
                     _setting(User.name.set(value))
                 }
-                public static func name(_ value: some SQLOperand<String>) -> Values {
+                public static func name(_ value: some SQLOperand<String>) -> Values where _Mode == SQLWrite.Update {
                     Values().name(value)
                 }
-                public func name(_ value: some SQLOperand<String>) -> Values {
+                public func name(_ value: some SQLOperand<String>) -> Values where _Mode == SQLWrite.Update {
                     _setting(User.name.set(value))
+                }
+                @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+                public static func name(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                    Values()
+                }
+                @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+                public func name(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                    Values()
                 }
                 @available(*, unavailable, message: "'active' is a column of type Bool")
                 public static func active<T>(_ value: T) -> Values {
@@ -119,11 +135,19 @@ struct SchemaMacroExpansionTests {
                 public func active(_ value: Bool) -> Values {
                     _setting(User.active.set(value))
                 }
-                public static func active(_ value: some SQLOperand<Bool>) -> Values {
+                public static func active(_ value: some SQLOperand<Bool>) -> Values where _Mode == SQLWrite.Update {
                     Values().active(value)
                 }
-                public func active(_ value: some SQLOperand<Bool>) -> Values {
+                public func active(_ value: some SQLOperand<Bool>) -> Values where _Mode == SQLWrite.Update {
                     _setting(User.active.set(value))
+                }
+                @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+                public static func active(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                    Values()
+                }
+                @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+                public func active(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                    Values()
                 }
                 @available(*, unavailable, message: "'age' is a column of type Int?")
                 public static func age<T>(_ value: T) -> Values {
@@ -139,19 +163,31 @@ struct SchemaMacroExpansionTests {
                 public func age(_ value: Int?) -> Values {
                     _setting(User.age.set(value))
                 }
-                public static func age(_ value: some SQLOperand<Int?>) -> Values {
+                public static func age(_ value: some SQLOperand<Int?>) -> Values where _Mode == SQLWrite.Update {
                     Values().age(value)
                 }
-                public func age(_ value: some SQLOperand<Int?>) -> Values {
+                public func age(_ value: some SQLOperand<Int?>) -> Values where _Mode == SQLWrite.Update {
                     _setting(User.age.set(value))
                 }
-                public static func age(_ value: some SQLOperand<Int>) -> Values {
+                public static func age(_ value: some SQLOperand<Int>) -> Values where _Mode == SQLWrite.Update {
                     Values().age(value)
                 }
-                public func age(_ value: some SQLOperand<Int>) -> Values {
+                public func age(_ value: some SQLOperand<Int>) -> Values where _Mode == SQLWrite.Update {
                     _setting(User.age.set(value))
+                }
+                @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+                public static func age(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                    Values()
+                }
+                @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+                public func age(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                    Values()
                 }
             }
+
+            public typealias InsertValues = Values<SQLWrite.Insert>
+
+            public typealias UpdateValues = Values<SQLWrite.Update>
 
             public struct Columns: SQLTableColumns {
                 public let _column: any ColumnRepresentable
@@ -208,7 +244,7 @@ struct SchemaMacroExpansionTests {
                 Aliased(sqlAlias: alias)
             }
 
-            struct Values: SQLColumnValues {
+            struct Values<_Mode>: SQLColumnValues {
                 var _assignments: [ColumnAssignment] = []
                 init() {
                 }
@@ -226,13 +262,25 @@ struct SchemaMacroExpansionTests {
                 func id(_ value: Int) -> Values {
                     _setting(Book.id.set(value))
                 }
-                static func id(_ value: some SQLOperand<Int>) -> Values {
+                static func id(_ value: some SQLOperand<Int>) -> Values where _Mode == SQLWrite.Update {
                     Values().id(value)
                 }
-                func id(_ value: some SQLOperand<Int>) -> Values {
+                func id(_ value: some SQLOperand<Int>) -> Values where _Mode == SQLWrite.Update {
                     _setting(Book.id.set(value))
                 }
+                @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+                static func id(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                    Values()
+                }
+                @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+                func id(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                    Values()
+                }
             }
+
+            typealias InsertValues = Values<SQLWrite.Insert>
+
+            typealias UpdateValues = Values<SQLWrite.Update>
 
             struct Columns: SQLTableColumns {
                 let _column: any ColumnRepresentable
@@ -283,7 +331,7 @@ struct SchemaMacroExpansionTests {
                 Aliased(sqlAlias: alias)
             }
 
-            struct Values: SQLColumnValues {
+            struct Values<_Mode>: SQLColumnValues {
                 var _assignments: [ColumnAssignment] = []
                 init() {
                 }
@@ -301,19 +349,31 @@ struct SchemaMacroExpansionTests {
                 func v(_ value: Int?) -> Values {
                     _setting(A.v.set(value))
                 }
-                static func v(_ value: some SQLOperand<Int?>) -> Values {
+                static func v(_ value: some SQLOperand<Int?>) -> Values where _Mode == SQLWrite.Update {
                     Values().v(value)
                 }
-                func v(_ value: some SQLOperand<Int?>) -> Values {
+                func v(_ value: some SQLOperand<Int?>) -> Values where _Mode == SQLWrite.Update {
                     _setting(A.v.set(value))
                 }
-                static func v(_ value: some SQLOperand<Int>) -> Values {
+                static func v(_ value: some SQLOperand<Int>) -> Values where _Mode == SQLWrite.Update {
                     Values().v(value)
                 }
-                func v(_ value: some SQLOperand<Int>) -> Values {
+                func v(_ value: some SQLOperand<Int>) -> Values where _Mode == SQLWrite.Update {
                     _setting(A.v.set(value))
+                }
+                @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+                static func v(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                    Values()
+                }
+                @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+                func v(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                    Values()
                 }
             }
+
+            typealias InsertValues = Values<SQLWrite.Insert>
+
+            typealias UpdateValues = Values<SQLWrite.Update>
 
             struct Columns: SQLTableColumns {
                 let _column: any ColumnRepresentable
@@ -361,7 +421,7 @@ struct SchemaMacroExpansionTests {
                 Aliased(sqlAlias: alias)
             }
 
-            struct Values: SQLColumnValues {
+            struct Values<_Mode>: SQLColumnValues {
                 var _assignments: [ColumnAssignment] = []
                 init() {
                 }
@@ -379,19 +439,31 @@ struct SchemaMacroExpansionTests {
                 func v(_ value: String?) -> Values {
                     _setting(A.v.set(value))
                 }
-                static func v(_ value: some SQLOperand<String?>) -> Values {
+                static func v(_ value: some SQLOperand<String?>) -> Values where _Mode == SQLWrite.Update {
                     Values().v(value)
                 }
-                func v(_ value: some SQLOperand<String?>) -> Values {
+                func v(_ value: some SQLOperand<String?>) -> Values where _Mode == SQLWrite.Update {
                     _setting(A.v.set(value))
                 }
-                static func v(_ value: some SQLOperand<String>) -> Values {
+                static func v(_ value: some SQLOperand<String>) -> Values where _Mode == SQLWrite.Update {
                     Values().v(value)
                 }
-                func v(_ value: some SQLOperand<String>) -> Values {
+                func v(_ value: some SQLOperand<String>) -> Values where _Mode == SQLWrite.Update {
                     _setting(A.v.set(value))
+                }
+                @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+                static func v(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                    Values()
+                }
+                @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+                func v(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                    Values()
                 }
             }
+
+            typealias InsertValues = Values<SQLWrite.Insert>
+
+            typealias UpdateValues = Values<SQLWrite.Update>
 
             struct Columns: SQLTableColumns {
                 let _column: any ColumnRepresentable
@@ -439,7 +511,7 @@ struct SchemaMacroExpansionTests {
                 Aliased(sqlAlias: alias)
             }
 
-            struct Values: SQLColumnValues {
+            struct Values<_Mode>: SQLColumnValues {
                 var _assignments: [ColumnAssignment] = []
                 init() {
                 }
@@ -457,13 +529,25 @@ struct SchemaMacroExpansionTests {
                 func `order`(_ value: Int) -> Values {
                     _setting(A.`order`.set(value))
                 }
-                static func `order`(_ value: some SQLOperand<Int>) -> Values {
+                static func `order`(_ value: some SQLOperand<Int>) -> Values where _Mode == SQLWrite.Update {
                     Values().`order`(value)
                 }
-                func `order`(_ value: some SQLOperand<Int>) -> Values {
+                func `order`(_ value: some SQLOperand<Int>) -> Values where _Mode == SQLWrite.Update {
                     _setting(A.`order`.set(value))
                 }
+                @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+                static func `order`(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                    Values()
+                }
+                @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+                func `order`(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                    Values()
+                }
             }
+
+            typealias InsertValues = Values<SQLWrite.Insert>
+
+            typealias UpdateValues = Values<SQLWrite.Update>
 
             struct Columns: SQLTableColumns {
                 let _column: any ColumnRepresentable
@@ -518,7 +602,7 @@ struct SchemaMacroExpansionTests {
                 Aliased(sqlAlias: alias)
             }
 
-            struct Values: SQLColumnValues {
+            struct Values<_Mode>: SQLColumnValues {
                 var _assignments: [ColumnAssignment] = []
                 init() {
                 }
@@ -536,11 +620,19 @@ struct SchemaMacroExpansionTests {
                 func userId(_ value: Int) -> Values {
                     _setting(Membership.userId.set(value))
                 }
-                static func userId(_ value: some SQLOperand<Int>) -> Values {
+                static func userId(_ value: some SQLOperand<Int>) -> Values where _Mode == SQLWrite.Update {
                     Values().userId(value)
                 }
-                func userId(_ value: some SQLOperand<Int>) -> Values {
+                func userId(_ value: some SQLOperand<Int>) -> Values where _Mode == SQLWrite.Update {
                     _setting(Membership.userId.set(value))
+                }
+                @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+                static func userId(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                    Values()
+                }
+                @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+                func userId(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                    Values()
                 }
                 @available(*, unavailable, message: "'role' is a column of type String")
                 static func role<T>(_ value: T) -> Values {
@@ -556,13 +648,25 @@ struct SchemaMacroExpansionTests {
                 func role(_ value: String) -> Values {
                     _setting(Membership.role.set(value))
                 }
-                static func role(_ value: some SQLOperand<String>) -> Values {
+                static func role(_ value: some SQLOperand<String>) -> Values where _Mode == SQLWrite.Update {
                     Values().role(value)
                 }
-                func role(_ value: some SQLOperand<String>) -> Values {
+                func role(_ value: some SQLOperand<String>) -> Values where _Mode == SQLWrite.Update {
                     _setting(Membership.role.set(value))
                 }
+                @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+                static func role(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                    Values()
+                }
+                @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+                func role(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                    Values()
+                }
             }
+
+            typealias InsertValues = Values<SQLWrite.Insert>
+
+            typealias UpdateValues = Values<SQLWrite.Update>
 
             struct Columns: SQLTableColumns {
                 let _column: any ColumnRepresentable
@@ -633,7 +737,7 @@ struct SchemaMacroExpansionTests {
                 Aliased(sqlAlias: alias)
             }
 
-            struct Values: SQLColumnValues {
+            struct Values<_Mode>: SQLColumnValues {
                 var _assignments: [ColumnAssignment] = []
                 init() {
                 }
@@ -651,13 +755,25 @@ struct SchemaMacroExpansionTests {
                 func v(_ value: Int) -> Values {
                     _setting(A.v.set(value))
                 }
-                static func v(_ value: some SQLOperand<Int>) -> Values {
+                static func v(_ value: some SQLOperand<Int>) -> Values where _Mode == SQLWrite.Update {
                     Values().v(value)
                 }
-                func v(_ value: some SQLOperand<Int>) -> Values {
+                func v(_ value: some SQLOperand<Int>) -> Values where _Mode == SQLWrite.Update {
                     _setting(A.v.set(value))
                 }
+                @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+                static func v(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                    Values()
+                }
+                @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+                func v(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                    Values()
+                }
             }
+
+            typealias InsertValues = Values<SQLWrite.Insert>
+
+            typealias UpdateValues = Values<SQLWrite.Update>
 
             struct Columns: SQLTableColumns {
                 let _column: any ColumnRepresentable
@@ -705,7 +821,7 @@ struct SchemaMacroExpansionTests {
                 Aliased(sqlAlias: alias)
             }
 
-            struct Values: SQLColumnValues {
+            struct Values<_Mode>: SQLColumnValues {
                 var _assignments: [ColumnAssignment] = []
                 init() {
                 }
@@ -723,13 +839,25 @@ struct SchemaMacroExpansionTests {
                 func v(_ value: Int) -> Values {
                     _setting(A.v.set(value))
                 }
-                static func v(_ value: some SQLOperand<Int>) -> Values {
+                static func v(_ value: some SQLOperand<Int>) -> Values where _Mode == SQLWrite.Update {
                     Values().v(value)
                 }
-                func v(_ value: some SQLOperand<Int>) -> Values {
+                func v(_ value: some SQLOperand<Int>) -> Values where _Mode == SQLWrite.Update {
                     _setting(A.v.set(value))
                 }
+                @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+                static func v(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                    Values()
+                }
+                @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+                func v(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                    Values()
+                }
             }
+
+            typealias InsertValues = Values<SQLWrite.Insert>
+
+            typealias UpdateValues = Values<SQLWrite.Update>
 
             struct Columns: SQLTableColumns {
                 let _column: any ColumnRepresentable
@@ -777,7 +905,7 @@ struct SchemaMacroExpansionTests {
                 Aliased(sqlAlias: alias)
             }
 
-            fileprivate struct Values: SQLColumnValues {
+            fileprivate struct Values<_Mode>: SQLColumnValues {
                 fileprivate var _assignments: [ColumnAssignment] = []
                 fileprivate init() {
                 }
@@ -795,13 +923,25 @@ struct SchemaMacroExpansionTests {
                 fileprivate func v(_ value: Int) -> Values {
                     _setting(A.v.set(value))
                 }
-                fileprivate static func v(_ value: some SQLOperand<Int>) -> Values {
+                fileprivate static func v(_ value: some SQLOperand<Int>) -> Values where _Mode == SQLWrite.Update {
                     Values().v(value)
                 }
-                fileprivate func v(_ value: some SQLOperand<Int>) -> Values {
+                fileprivate func v(_ value: some SQLOperand<Int>) -> Values where _Mode == SQLWrite.Update {
                     _setting(A.v.set(value))
                 }
+                @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+                fileprivate static func v(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                    Values()
+                }
+                @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+                fileprivate func v(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                    Values()
+                }
             }
+
+            fileprivate typealias InsertValues = Values<SQLWrite.Insert>
+
+            fileprivate typealias UpdateValues = Values<SQLWrite.Update>
 
             fileprivate struct Columns: SQLTableColumns {
                 fileprivate let _column: any ColumnRepresentable
@@ -1159,6 +1299,14 @@ private let invalidCases: [InvalidMacroCase] = [
     column: 5
   ),
   schemaError(
+    "column named InsertValues",
+    member: "@Column let InsertValues: Int",
+    expandedMember: "let InsertValues: Int",
+    message:
+      "a @Column property cannot be named 'InsertValues': @Schema generates a member with that name",
+    column: 5
+  ),
+  schemaError(
     "column named like its struct",
     member: "@Column let A: Int",
     expandedMember: "let A: Int",
@@ -1178,6 +1326,13 @@ private let invalidCases: [InvalidMacroCase] = [
     expandedMember: "let v: Int; enum Columns {}",
     message: "@Schema generates a nested type named 'Columns': rename this one",
     column: 30
+  ),
+  schemaError(
+    "nested struct named UpdateValues",
+    member: "@Column let v: Int; struct UpdateValues {}",
+    expandedMember: "let v: Int; struct UpdateValues {}",
+    message: "@Schema generates a nested type named 'UpdateValues': rename this one",
+    column: 32
   ),
   schemaError(
     "nested typealias named Aliased",
@@ -1313,7 +1468,7 @@ private let invalidCases: [InvalidMacroCase] = [
               Aliased(sqlAlias: alias)
           }
 
-          struct Values: SQLColumnValues {
+          struct Values<_Mode>: SQLColumnValues {
               var _assignments: [ColumnAssignment] = []
               init() {
               }
@@ -1331,13 +1486,25 @@ private let invalidCases: [InvalidMacroCase] = [
               func v(_ value: Int) -> Values {
                   _setting(A.v.set(value))
               }
-              static func v(_ value: some SQLOperand<Int>) -> Values {
+              static func v(_ value: some SQLOperand<Int>) -> Values where _Mode == SQLWrite.Update {
                   Values().v(value)
               }
-              func v(_ value: some SQLOperand<Int>) -> Values {
+              func v(_ value: some SQLOperand<Int>) -> Values where _Mode == SQLWrite.Update {
                   _setting(A.v.set(value))
               }
+              @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+              static func v(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                  Values()
+              }
+              @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+              func v(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                  Values()
+              }
           }
+
+          typealias InsertValues = Values<SQLWrite.Insert>
+
+          typealias UpdateValues = Values<SQLWrite.Update>
 
           struct Columns: SQLTableColumns {
               let _column: any ColumnRepresentable
@@ -1389,7 +1556,7 @@ private let invalidCases: [InvalidMacroCase] = [
               Aliased(sqlAlias: alias)
           }
 
-          struct Values: SQLColumnValues {
+          struct Values<_Mode>: SQLColumnValues {
               var _assignments: [ColumnAssignment] = []
               init() {
               }
@@ -1407,13 +1574,25 @@ private let invalidCases: [InvalidMacroCase] = [
               func v(_ value: Int) -> Values {
                   _setting(A.v.set(value))
               }
-              static func v(_ value: some SQLOperand<Int>) -> Values {
+              static func v(_ value: some SQLOperand<Int>) -> Values where _Mode == SQLWrite.Update {
                   Values().v(value)
               }
-              func v(_ value: some SQLOperand<Int>) -> Values {
+              func v(_ value: some SQLOperand<Int>) -> Values where _Mode == SQLWrite.Update {
                   _setting(A.v.set(value))
               }
+              @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+              static func v(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                  Values()
+              }
+              @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+              func v(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                  Values()
+              }
           }
+
+          typealias InsertValues = Values<SQLWrite.Insert>
+
+          typealias UpdateValues = Values<SQLWrite.Update>
 
           struct Columns: SQLTableColumns {
               let _column: any ColumnRepresentable
@@ -1463,7 +1642,7 @@ private let invalidCases: [InvalidMacroCase] = [
               Aliased(sqlAlias: alias)
           }
 
-          struct Values: SQLColumnValues {
+          struct Values<_Mode>: SQLColumnValues {
               var _assignments: [ColumnAssignment] = []
               init() {
               }
@@ -1481,13 +1660,25 @@ private let invalidCases: [InvalidMacroCase] = [
               func v(_ value: Int) -> Values {
                   _setting(A.v.set(value))
               }
-              static func v(_ value: some SQLOperand<Int>) -> Values {
+              static func v(_ value: some SQLOperand<Int>) -> Values where _Mode == SQLWrite.Update {
                   Values().v(value)
               }
-              func v(_ value: some SQLOperand<Int>) -> Values {
+              func v(_ value: some SQLOperand<Int>) -> Values where _Mode == SQLWrite.Update {
                   _setting(A.v.set(value))
               }
+              @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+              static func v(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                  Values()
+              }
+              @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+              func v(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                  Values()
+              }
           }
+
+          typealias InsertValues = Values<SQLWrite.Insert>
+
+          typealias UpdateValues = Values<SQLWrite.Update>
 
           struct Columns: SQLTableColumns {
               let _column: any ColumnRepresentable
@@ -1541,7 +1732,7 @@ private let invalidCases: [InvalidMacroCase] = [
               Aliased(sqlAlias: alias)
           }
 
-          struct Values: SQLColumnValues {
+          struct Values<_Mode>: SQLColumnValues {
               var _assignments: [ColumnAssignment] = []
               init() {
               }
@@ -1559,13 +1750,25 @@ private let invalidCases: [InvalidMacroCase] = [
               func v(_ value: Int) -> Values {
                   _setting(A.v.set(value))
               }
-              static func v(_ value: some SQLOperand<Int>) -> Values {
+              static func v(_ value: some SQLOperand<Int>) -> Values where _Mode == SQLWrite.Update {
                   Values().v(value)
               }
-              func v(_ value: some SQLOperand<Int>) -> Values {
+              func v(_ value: some SQLOperand<Int>) -> Values where _Mode == SQLWrite.Update {
                   _setting(A.v.set(value))
               }
+              @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+              static func v(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                  Values()
+              }
+              @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+              func v(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                  Values()
+              }
           }
+
+          typealias InsertValues = Values<SQLWrite.Insert>
+
+          typealias UpdateValues = Values<SQLWrite.Update>
 
           struct Columns: SQLTableColumns {
               let _column: any ColumnRepresentable
@@ -1615,7 +1818,7 @@ private let invalidCases: [InvalidMacroCase] = [
               Aliased(sqlAlias: alias)
           }
 
-          struct Values: SQLColumnValues {
+          struct Values<_Mode>: SQLColumnValues {
               var _assignments: [ColumnAssignment] = []
               init() {
               }
@@ -1633,13 +1836,25 @@ private let invalidCases: [InvalidMacroCase] = [
               func v(_ value: Int) -> Values {
                   _setting(A.v.set(value))
               }
-              static func v(_ value: some SQLOperand<Int>) -> Values {
+              static func v(_ value: some SQLOperand<Int>) -> Values where _Mode == SQLWrite.Update {
                   Values().v(value)
               }
-              func v(_ value: some SQLOperand<Int>) -> Values {
+              func v(_ value: some SQLOperand<Int>) -> Values where _Mode == SQLWrite.Update {
                   _setting(A.v.set(value))
               }
+              @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+              static func v(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                  Values()
+              }
+              @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+              func v(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                  Values()
+              }
           }
+
+          typealias InsertValues = Values<SQLWrite.Insert>
+
+          typealias UpdateValues = Values<SQLWrite.Update>
 
           struct Columns: SQLTableColumns {
               let _column: any ColumnRepresentable

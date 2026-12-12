@@ -97,7 +97,7 @@ User.insert { .id(1) }
 User.index(name: "users_email", columns: .email)
 ```
 
-A `@Column` property can't be named `schema`, `as`, `sqlAlias`, `_assignments`, `_setting`, `Values`, `Aliased` or `Columns`, or have its struct's name, since `@Schema` generates members with those names. For the same reason the struct can't declare a nested type named `Values`, `Aliased` or `Columns`, and a column of your own type with one of those names must be written with its module, such as `MyApp.Values`. The macro reports each of these. A `private` struct gets `fileprivate` members; a `private` struct nested in another type isn't supported, so make it `fileprivate`.
+A `@Column` property can't be named `schema`, `as`, `sqlAlias`, `_assignments`, `_setting`, `Values`, `InsertValues`, `UpdateValues`, `Aliased` or `Columns`, or have its struct's name, since `@Schema` generates members with those names. For the same reason the struct can't declare a nested type with one of the type names among them, and a column of your own type with one of those names must be written with its module, such as `MyApp.Values`. The macro reports each of these. A `private` struct gets `fileprivate` members; a `private` struct nested in another type isn't supported, so make it `fileprivate`.
 
 Only properties annotated with `@Column` are included in the generated schema. `@Schema(name:)` sets the table name; without it, the table is named after the type in lowercase, so `struct User` is `user`.
 
@@ -283,7 +283,7 @@ SELECT "employees"."name", "m"."name" FROM "employees" LEFT JOIN "employees" AS 
 
 Nothing checks at compile time that a column's table is part of the query. Forgetting a join fails when SQLite prepares the statement, with `no such column: posts.title`.
 
-A table written by hand, without `@Schema`, is queried by conforming a type to `SQLTable` and giving its columns `table:`, such as `Column<Int>(name: "id", table: "users")`. Columns without `table:` render unqualified. Writing to it also needs `SQLWritableTable`, whose `Values` type has a method per column and whose `Columns` type has a static member per column, as `@Schema` generates. A hand-written `TableSchema` also has `index(name:columns:)`, which takes its column values, such as `users.index(name: "users_email", columns: email)`.
+A table written by hand, without `@Schema`, is queried by conforming a type to `SQLTable` and giving its columns `table:`, such as `Column<Int>(name: "id", table: "users")`. Columns without `table:` render unqualified. Writing to it also needs `SQLWritableTable`: an `InsertValues` and an `UpdateValues` type with a method per column, a `Columns` type with a static member per column, and an `Aliased` type with `as(_:)`, as `@Schema` generates. A hand-written `TableSchema` also has `index(name:columns:)`, which takes its column values, such as `users.index(name: "users_email", columns: email)`.
 
 ## DDL
 
@@ -369,7 +369,7 @@ let insertAll = User.insert(users) { user in
 }
 ```
 
-`insert(mode: .orIgnore) { … }` and `insert(users, mode: .orReplace) { … }` choose a conflict mode, and `User.insertDefaultValues()` inserts a row of defaults. It has no `onConflict` methods, since SQLite doesn't allow an upsert after `DEFAULT VALUES`. An insert takes values, not columns or expressions, since it has no row to read them from.
+`insert(mode: .orIgnore) { … }` and `insert(users, mode: .orReplace) { … }` choose a conflict mode, and `User.insertDefaultValues()` inserts a row of defaults. It has no `onConflict` methods, since SQLite doesn't allow an upsert after `DEFAULT VALUES`. An insert takes values, not columns or expressions, since it has no row to read them from: `.name(User.email)` in an insert is a compile error.
 
 ### Update
 
@@ -386,6 +386,17 @@ let update = User.update(where: User.age > 18) {
 ```
 
 The condition is a single expression, as in `delete(where:)`. `User.update { … }` without one updates every row, and `update(where: …, mode: .orIgnore) { … }` chooses a conflict mode. Values that read a column name it in full, `User.name.upper()`: only the line's column takes the leading dot.
+
+To build values from the row as it was, take `old`, the row before the update:
+
+```swift
+let tidy = User.update(where: User.id == 1) { old in
+    .name(old.name.upper())
+    .notes(old.notes.coalesce(with: old.email))
+}
+```
+
+`old.name` renders as `User.name` does, so the two can be mixed. Every line reads the old row, even after an earlier line sets the same column, as in SQL: `.name(old.email)` followed by `.email(old.name)` swaps the two columns. A name that isn't a column, such as `old.nmae`, reports `not a column of this table`. `$0` works too, as in `{ .name($0.name.lower()) }`.
 
 To store `NULL` in an optional column, pass nil or an optional:
 

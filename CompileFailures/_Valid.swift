@@ -37,6 +37,15 @@ func valid() {
     }
   }
   _ = User.update(mode: .orIgnore) { .email(nil) }
+  _ = User.update(where: User.id == 1) { old in
+    .name(old.name.upper())
+    .email(old.email.coalesce(with: old.name))
+    if let maybe {
+      .name(maybe)
+    }
+  }
+  _ = User.update { old in .id(old.id).flag(old.active) }
+  _ = User.update(where: User.active, mode: .orAbort) { .name($0.name.lower()) }
   _ = Query {
     SELECT(*)
     FROM(User.self)
