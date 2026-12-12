@@ -31,7 +31,7 @@ struct QueryTests {
     )
 
     let query = users.select()
-    let rendered = try SQLRenderer().render(query)
+    let rendered = try SQLRenderer().renderInline(query)
 
     #expect(rendered == "SELECT * FROM \"users\"")
   }
@@ -58,7 +58,7 @@ struct QueryTests {
       .select([id, name])
       .where((active == true) && (name.like("%Biao%")) && (id > 10))
 
-    let rendered = try SQLRenderer().render(query)
+    let rendered = try SQLRenderer().renderInline(query)
 
     #expect(
       rendered
@@ -78,7 +78,7 @@ struct QueryTests {
       .where(post.title.like("%Swift%"))
 
     #expect(
-      try SQLRenderer().render(query)
+      try SQLRenderer().renderInline(query)
         == "SELECT \"u\".\"id\", \"u\".\"name\", \"p\".\"title\" FROM \"users\" AS \"u\" INNER JOIN \"posts\" AS \"p\" ON (\"u\".\"id\" = \"p\".\"user_id\") WHERE (\"p\".\"title\" LIKE '%Swift%')"
     )
   }
@@ -89,7 +89,7 @@ struct QueryTests {
       Post.self, on: User.id == Post.userId)
 
     #expect(
-      try SQLRenderer().render(query)
+      try SQLRenderer().renderInline(query)
         == "SELECT \"users\".\"name\", \"posts\".\"title\" FROM \"users\" INNER JOIN \"posts\" ON (\"users\".\"id\" = \"posts\".\"user_id\")"
     )
   }
@@ -99,7 +99,7 @@ struct QueryTests {
     let query = Query(from: TableSource(schema: User.schema)).selecting([User.id, User.name])
 
     #expect(
-      try SQLRenderer().render(query) == #"SELECT "users"."id", "users"."name" FROM "users""#
+      try SQLRenderer().renderInline(query) == #"SELECT "users"."id", "users"."name" FROM "users""#
     )
   }
 
@@ -109,10 +109,11 @@ struct QueryTests {
     let fromSource = TableSource(schema: User.schema).select([User.name.lower()])
 
     #expect(
-      try SQLRenderer().render(fromSchema)
+      try SQLRenderer().renderInline(fromSchema)
         == "SELECT \"users\".\"id\", UPPER(\"users\".\"name\"), COUNT(*) FROM \"users\""
     )
     #expect(
-      try SQLRenderer().render(fromSource) == "SELECT LOWER(\"users\".\"name\") FROM \"users\"")
+      try SQLRenderer().renderInline(fromSource)
+        == "SELECT LOWER(\"users\".\"name\") FROM \"users\"")
   }
 }

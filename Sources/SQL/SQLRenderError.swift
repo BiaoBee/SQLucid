@@ -23,6 +23,9 @@ public enum SQLRenderError: Error, Equatable, Sendable, CustomStringConvertible 
   case notANumber
   /// `ADD COLUMN` named a `UNIQUE` column, which SQLite can't add to an existing table.
   case uniqueColumnAdded(column: String)
+  /// The statement needs more `?` placeholders than `SQLRenderer.maximumParameterCount`, such as
+  /// a multi-row insert of thousands of rows. Insert the rows in smaller batches.
+  case tooManyParameters(count: Int, limit: Int)
 
   public var description: String {
     switch self {
@@ -42,6 +45,8 @@ public enum SQLRenderError: Error, Equatable, Sendable, CustomStringConvertible 
       "SQLite can't store NaN: it would become NULL"
     case .uniqueColumnAdded(let column):
       "SQLite cannot add a UNIQUE column: '\(column)'"
+    case .tooManyParameters(let count, let limit):
+      "The statement binds \(count) values, more than the limit of \(limit): split it into smaller statements"
     }
   }
 }

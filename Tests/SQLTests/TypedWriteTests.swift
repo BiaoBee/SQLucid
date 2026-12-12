@@ -53,13 +53,13 @@ struct TypedWriteTests {
   @Test("if, if/else and switch keep the lines of the branch taken")
   func testControlFlow() throws {
     #expect(
-      try renderer.render(insert(note: "n", flagged: true, kind: .plain))
+      try renderer.renderInline(insert(note: "n", flagged: true, kind: .plain))
         == #"INSERT INTO "items" ("id", "note", "flag", "name") VALUES (1, 'n', TRUE, 'plain')"#)
     #expect(
-      try renderer.render(insert(note: nil, flagged: false, kind: .flagged))
+      try renderer.renderInline(insert(note: nil, flagged: false, kind: .flagged))
         == #"INSERT INTO "items" ("id", "flag", "name") VALUES (1, FALSE, 'flagged')"#)
     #expect(
-      try renderer.render(insert(note: nil, flagged: true, kind: .noted("x")))
+      try renderer.renderInline(insert(note: nil, flagged: true, kind: .noted("x")))
         == #"INSERT INTO "items" ("id", "flag", "name") VALUES (1, TRUE, 'x')"#)
   }
 
@@ -73,7 +73,7 @@ struct TypedWriteTests {
     }
 
     #expect(
-      try renderer.render(statement)
+      try renderer.renderInline(statement)
         == #"UPDATE "items" SET "flag" = TRUE, "name" = 'new' WHERE ("items"."id" = 1)"#)
   }
 
@@ -81,7 +81,7 @@ struct TypedWriteTests {
   func testOldRow() throws {
     // swift-format-ignore
     #expect(
-      try renderer.render(
+      try renderer.renderInline(
         Item.update(where: Item.id == 1) { old in
           .name(old.name.upper())
           .note(old.note.coalesce(with: old.name))
@@ -89,18 +89,18 @@ struct TypedWriteTests {
         == #"UPDATE "items" SET "name" = UPPER("items"."name"), "note" = COALESCE("items"."note", "items"."name") WHERE ("items"."id" = 1)"#
     )
     #expect(
-      try renderer.render(Item.update(mode: .orIgnore) { .flag($0.flag == false) })
+      try renderer.renderInline(Item.update(mode: .orIgnore) { .flag($0.flag == false) })
         == #"UPDATE OR IGNORE "items" SET "flag" = ("items"."flag" = FALSE)"#)
     #expect(
-      try renderer.render(Item.update { old in .name(old.name.lower()) })
-        == renderer.render(Item.update { .name(Item.name.lower()) }))
+      try renderer.renderInline(Item.update { old in .name(old.name.lower()) })
+        == renderer.renderInline(Item.update { .name(Item.name.lower()) }))
   }
 
   @Test("An upsert reads old as the table's columns and excluded as SQLite's excluded row")
   func testUpsertRows() throws {
     // swift-format-ignore
     #expect(
-      try renderer.render(
+      try renderer.renderInline(
         Item.insert { .id(1).name("a") }
           .onConflictUpdate(columns: .id) { old, excluded in
             .name(excluded.name.upper())
@@ -109,7 +109,7 @@ struct TypedWriteTests {
         == #"INSERT INTO "items" ("id", "name") VALUES (1, 'a') ON CONFLICT ("id") DO UPDATE SET "name" = UPPER(excluded."name"), "note" = COALESCE("items"."note", excluded."name")"#
     )
     #expect(
-      try renderer.render(
+      try renderer.renderInline(
         Item.insert { .id(1) }.onConflictUpdate { _, excluded in .flag(excluded.flag) })
         == #"INSERT INTO "items" ("id") VALUES (1) ON CONFLICT DO UPDATE SET "flag" = excluded."flag""#
     )
@@ -125,10 +125,10 @@ struct TypedWriteTests {
     }
 
     #expect(
-      try renderer.render(update(name: "a", note: nil))
+      try renderer.renderInline(update(name: "a", note: nil))
         == #"UPDATE "items" SET "name" = 'a' WHERE ("items"."id" = 1)"#)
     #expect(throws: SQLRenderError.noColumnSet(clause: "UPDATE")) {
-      try renderer.render(update(name: nil, note: nil))
+      try renderer.renderInline(update(name: nil, note: nil))
     }
 
     let names: [String?] = ["a", nil]
@@ -141,29 +141,29 @@ struct TypedWriteTests {
       throws: SQLRenderError.rowsSetDifferentColumns(
         row: 2, columns: ["id"], firstRow: ["id", "name"])
     ) {
-      try renderer.render(insert)
+      try renderer.renderInline(insert)
     }
     #expect(throws: SQLRenderError.noRows) {
-      try renderer.render(Item.insert([String]()) { .name($0) })
+      try renderer.renderInline(Item.insert([String]()) { .name($0) })
     }
   }
 
   @Test("Every typed write keeps its conflict mode")
   func testModes() throws {
     #expect(
-      try renderer.render(Item.insert(mode: .orReplace) { .id(1) })
+      try renderer.renderInline(Item.insert(mode: .orReplace) { .id(1) })
         == #"INSERT OR REPLACE INTO "items" ("id") VALUES (1)"#)
     #expect(
-      try renderer.render(Item.insert([1, 2], mode: .orIgnore) { .id($0) })
+      try renderer.renderInline(Item.insert([1, 2], mode: .orIgnore) { .id($0) })
         == #"INSERT OR IGNORE INTO "items" ("id") VALUES (1), (2)"#)
     #expect(
-      renderer.render(Item.insertDefaultValues(mode: .orIgnore))
+      renderer.renderInline(Item.insertDefaultValues(mode: .orIgnore))
         == #"INSERT OR IGNORE INTO "items" DEFAULT VALUES"#)
     #expect(
-      try renderer.render(Item.update(mode: .orFail) { .flag(true) })
+      try renderer.renderInline(Item.update(mode: .orFail) { .flag(true) })
         == #"UPDATE OR FAIL "items" SET "flag" = TRUE"#)
     #expect(
-      try renderer.render(Item.update(where: Item.id == 1, mode: .orRollback) { .flag(true) })
+      try renderer.renderInline(Item.update(where: Item.id == 1, mode: .orRollback) { .flag(true) })
         == #"UPDATE OR ROLLBACK "items" SET "flag" = TRUE WHERE ("items"."id" = 1)"#)
   }
 
@@ -177,14 +177,15 @@ struct TypedWriteTests {
     let delete = Item.delete(where: Item.id == 1)
 
     #expect(
-      try renderer.render(.insert(upsert))
+      try renderer.renderInline(.insert(upsert))
         == #"INSERT OR IGNORE INTO "items" ("id", "name") VALUES (1, 'a') ON CONFLICT ("id") DO UPDATE SET "name" = excluded."name""#
     )
-    #expect(try renderer.render(.insert(upsert)) == renderer.render(upsert))
-    #expect(try renderer.render(.insert(skip)) == renderer.render(skip))
+    #expect(try renderer.renderInline(.insert(upsert)) == renderer.renderInline(upsert))
+    #expect(try renderer.renderInline(.insert(skip)) == renderer.renderInline(skip))
     #expect(
-      try renderer.render(.insert(defaults)) == #"INSERT OR REPLACE INTO "items" DEFAULT VALUES"#)
-    #expect(try renderer.render(.update(update)) == renderer.render(update))
-    #expect(try renderer.render(.delete(delete)) == renderer.render(delete))
+      try renderer.renderInline(.insert(defaults))
+        == #"INSERT OR REPLACE INTO "items" DEFAULT VALUES"#)
+    #expect(try renderer.renderInline(.update(update)) == renderer.renderInline(update))
+    #expect(try renderer.renderInline(.delete(delete)) == renderer.renderInline(delete))
   }
 }

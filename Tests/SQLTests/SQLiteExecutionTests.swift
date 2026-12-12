@@ -23,13 +23,63 @@
       sqlite3_close(handle)
     }
 
+    /// Runs DDL, or SQL with no placeholders.
     @discardableResult
     func run(_ sql: String) throws -> [[String?]] {
+      try run(SQLStatement(sql: sql))
+    }
+
+    /// Prepares the statement's SQL and binds its arguments, as an app would.
+    @discardableResult
+    func run(_ rendered: SQLStatement) throws -> [[String?]] {
+      let statement = try prepare(rendered.sql)
+      defer { sqlite3_finalize(statement) }
+      return try step(statement, binding: rendered.arguments, sql: rendered.sql)
+    }
+
+    func prepare(_ sql: String) throws -> OpaquePointer? {
       var statement: OpaquePointer?
       guard sqlite3_prepare_v2(handle, sql, -1, &statement, nil) == SQLITE_OK else {
         throw SQLiteError(description: "\(String(cString: sqlite3_errmsg(handle))) in: \(sql)")
       }
-      defer { sqlite3_finalize(statement) }
+      return statement
+    }
+
+    /// Resets the prepared statement, binds the arguments and steps it to the end.
+    func step(
+      _ statement: OpaquePointer?, binding arguments: [SQLStatement.Argument], sql: String
+    ) throws -> [[String?]] {
+      sqlite3_reset(statement)
+      sqlite3_clear_bindings(statement)
+      let parameterCount = Int(sqlite3_bind_parameter_count(statement))
+      guard parameterCount == arguments.count else {
+        throw SQLiteError(
+          description: "\(arguments.count) arguments for \(parameterCount) placeholders in: \(sql)")
+      }
+      // SQLite copies text and blobs while binding with SQLITE_TRANSIENT.
+      let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+      for (offset, argument) in arguments.enumerated() {
+        let index = Int32(offset + 1)
+        let result: Int32
+        switch argument {
+        case .integer(let value):
+          result = sqlite3_bind_int64(statement, index, Int64(value))
+        case .real(let value):
+          result = sqlite3_bind_double(statement, index, value)
+        case .text(let value):
+          let bytes = Array(value.utf8)
+          result = sqlite3_bind_text(statement, index, bytes, Int32(bytes.count), transient)
+        case .blob(let value):
+          result = value.withUnsafeBytes { buffer in
+            sqlite3_bind_blob(statement, index, buffer.baseAddress, Int32(buffer.count), transient)
+          }
+        case .null:
+          result = sqlite3_bind_null(statement, index)
+        }
+        guard result == SQLITE_OK else {
+          throw SQLiteError(description: "\(String(cString: sqlite3_errmsg(handle))) in: \(sql)")
+        }
+      }
 
       var rows: [[String?]] = []
       while true {
@@ -738,7 +788,7 @@
           }))
 
       let condition = try #require(conditions[swift])
-      #expect(try renderer.render(condition) == sql)
+      #expect(try renderer.renderInline(condition) == sql)
       #expect(
         try database.run(renderer.render(table.select([id]).where(condition)))
           == expected.map { [$0] })
@@ -788,7 +838,8 @@
       let query = User.schema.select().where(User.id.isIn([]))
 
       #expect(
-        try renderer.render(query) == "SELECT * FROM \"users\" WHERE (\"users\".\"id\" IN ())")
+        try renderer.renderInline(query) == "SELECT * FROM \"users\" WHERE (\"users\".\"id\" IN ())"
+      )
       #expect(try database.run(renderer.render(query)).isEmpty)
     }
 
@@ -896,7 +947,7 @@
       let query = user.select([user.email, post.title]).leftJoin(post, on: user.id == post.userId)
 
       #expect(
-        try renderer.render(query)
+        try renderer.renderInline(query)
           == "SELECT \"u\".\"email\", \"p\".\"title\" FROM \"users\" AS \"u\" LEFT JOIN \"posts\" AS \"p\" ON (\"u\".\"id\" = \"p\".\"user_id\")"
       )
       #expect(
@@ -933,7 +984,7 @@
       }
 
       #expect(
-        try renderer.render(query)
+        try renderer.renderInline(query)
           == "SELECT \"employees\".\"name\", \"m\".\"name\" FROM \"employees\" INNER JOIN \"employees\" AS \"m\" ON (\"employees\".\"manager_id\" = \"m\".\"id\")"
       )
       #expect(try database.run(renderer.render(query)) == [["Bob", "Ada"], ["Cy", "Ada"]])
@@ -1034,11 +1085,15 @@
 
       try database.run(renderer.renderCreateTable(schema))
       let column = Column<String>(name: "c\"ol")
-      try database.run(renderer.render(schema.insert { column.set(hostile) }))
+      // Bound once, and once written in as a literal, which must escape the quotes.
+      let insert = schema.insert { column.set(hostile) }
+      try database.run(renderer.render(insert))
+      try database.run(renderer.renderInline(insert))
 
       let query = schema.select([column]).where(column == hostile)
 
-      #expect(try database.run(renderer.render(query)) == [[hostile]])
+      #expect(try database.run(renderer.render(query)) == [[hostile], [hostile]])
+      #expect(try database.run(renderer.renderInline(query)) == [[hostile], [hostile]])
     }
 
     @Test("Infinity round-trips, and compares above every finite value")
@@ -1047,13 +1102,17 @@
       let d = Column<Double>(name: "d")
       let schema = TableSchema(name: "n", columns: [d])
       try database.run(renderer.renderCreateTable(schema))
-      try database.run(
-        renderer.render(schema.insert([Double.infinity, -.infinity, 1]) { d.set($0) }))
+      // Bound once, and once written in as `9e999`, which SQLite reads as infinity.
+      let insert = schema.insert([Double.infinity, -.infinity, 1]) { d.set($0) }
+      try database.run(renderer.render(insert))
+      try database.run(renderer.renderInline(insert))
 
-      #expect(try database.run("SELECT d FROM n ORDER BY d") == [["-Inf"], ["1.0"], ["Inf"]])
       #expect(
-        try database.run(renderer.render(schema.select([d]).where(d >= Double.infinity)))
-          == [["Inf"]])
+        try database.run("SELECT d FROM n ORDER BY d")
+          == [["-Inf"], ["-Inf"], ["1.0"], ["1.0"], ["Inf"], ["Inf"]])
+      let query = schema.select([d]).where(d >= Double.infinity)
+      #expect(try database.run(renderer.render(query)) == [["Inf"], ["Inf"]])
+      #expect(try database.run(renderer.renderInline(query)) == [["Inf"], ["Inf"]])
     }
 
     @Test("A column's table matches the table's name case-insensitively, as in SQLite")
@@ -1085,6 +1144,72 @@
 
       let rows = try database.run("SELECT i, d FROM n")
       #expect(rows == [[String(Int.min), "1.0e+300"]])
+    }
+
+    @Schema(name: "notes")
+    struct Note {
+      @Column(.primaryKey) let id: Int
+      @Column let body: String
+      @Column let score: Double
+      @Column let at: Date
+    }
+
+    @Test("Bound text keeps quotes and NUL, and infinity binds as a real")
+    func testBoundValuesRoundTrip() throws {
+      let database = try SQLiteDatabase()
+      try database.run(renderer.renderCreateTable(Note.schema))
+      let body = "it's \"quoted\"\0and after NUL"
+
+      // swift-format-ignore
+      let insert = try renderer.render(
+        Note.insert {
+          .id(1)
+          .body(body)
+          .score(-.infinity)
+          .at(Date(timeIntervalSince1970: 0))
+        })
+      #expect(
+        insert.sql == #"INSERT INTO "notes" ("id", "body", "score", "at") VALUES (?, ?, ?, ?)"#)
+      try database.run(insert)
+
+      // NUL ends a C string, so read the text back as hex and its length in bytes.
+      let expectedHex = Array(body.utf8).map { String(format: "%02X", $0) }.joined()
+      #expect(
+        try database.run("SELECT hex(body), length(CAST(body AS BLOB)), score FROM notes")
+          == [[expectedHex, String(body.utf8.count), "-Inf"]])
+      #expect(
+        try database.run(renderer.render(Note.schema.select().where(Note.body == body))).count == 1)
+    }
+
+    @Test("A bound date compares with one stored inline, and one prepared statement rebinds")
+    func testBoundDatesAndReuse() throws {
+      let database = try SQLiteDatabase()
+      try database.run(renderer.renderCreateTable(Note.schema))
+      let early = Date(timeIntervalSince1970: 1_000)
+      let late = Date(timeIntervalSince1970: 2_000.5)
+      // swift-format-ignore
+      try database.run(
+        renderer.renderInline(
+          Note.insert([(1, early), (2, late)]) { row in
+            .id(row.0)
+            .body("b")
+            .score(0)
+            .at(row.1)
+          }))
+
+      let between = Date(timeIntervalSince1970: 1_500)
+      #expect(
+        try database.run(renderer.render(Note.schema.select([Note.id]).where(Note.at > between)))
+          == [["2"]])
+
+      // The SQL doesn't change with the values, so one prepared statement serves every id.
+      let first = try renderer.render(Note.schema.select([Note.id]).where(Note.id == 1))
+      let second = try renderer.render(Note.schema.select([Note.id]).where(Note.id == 2))
+      #expect(first.sql == second.sql)
+      let prepared = try database.prepare(first.sql)
+      defer { sqlite3_finalize(prepared) }
+      #expect(try database.step(prepared, binding: first.arguments, sql: first.sql) == [["1"]])
+      #expect(try database.step(prepared, binding: second.arguments, sql: second.sql) == [["2"]])
     }
   }
 #endif

@@ -7,11 +7,24 @@
 
 import Foundation
 
-/// Renders queries and statements as SQLite SQL. Values are written into the SQL as literals.
+/// Renders queries and statements as SQLite SQL.
+///
+/// `render` returns a write or query as an `SQLStatement`: SQL with a `?` for each value, and the
+/// values to bind. `renderInline` returns the same SQL with the values written in as literals,
+/// for logs and tests. DDL takes no placeholders in SQLite, so its methods return the SQL as a
+/// `String` with literals.
+///
 /// Rendering throws `SQLRenderError` on mistakes that can depend on values, such as a block whose
 /// lines were all skipped, and stops the app on statements only the internal API can build.
-public struct SQLRenderer {
-  public init() {}
+public struct SQLRenderer: Sendable {
+  /// The most `?` placeholders `render` writes in one statement before it throws
+  /// `SQLRenderError.tooManyParameters`. SQLite's default limit is 32,766.
+  public let maximumParameterCount: Int
+
+  public init(maximumParameterCount: Int = 32_766) {
+    precondition(maximumParameterCount > 0, "maximumParameterCount must be positive")
+    self.maximumParameterCount = maximumParameterCount
+  }
 
   public func render(_ statement: DDLStatement) throws -> String {
     switch statement {
@@ -44,19 +57,6 @@ public struct SQLRenderer {
       )
       let definition = try renderColumnDefinition(column)
       return "ALTER TABLE \(renderIdentifier(statement.tableName)) ADD COLUMN \(definition)"
-    }
-  }
-
-  public func render(_ statement: DMLStatement) throws -> String {
-    switch statement.kind {
-    case .insert(let insertStatement):
-      return try render(insertStatement)
-    case .insertDefaultValues(let insertStatement):
-      return render(insertStatement)
-    case .update(let updateStatement):
-      return try render(updateStatement)
-    case .delete(let deleteStatement):
-      return try render(deleteStatement)
     }
   }
 
@@ -106,9 +106,133 @@ public struct SQLRenderer {
     return "DROP INDEX\(ifExistsToken) \(renderIdentifier(name))"
   }
 
+  // MARK: Writes and queries
+
+  /// Throws `SQLRenderError` as `render(_:)` of the statement inside does.
+  public func render(_ statement: DMLStatement) throws -> SQLStatement {
+    try parameterized { try sql(for: statement, $0) }
+  }
+
+  /// Throws `SQLRenderError` as `render(_:)` of the statement inside does.
+  public func renderInline(_ statement: DMLStatement) throws -> String {
+    try inline { try sql(for: statement, $0) }
+  }
+
   /// Throws `SQLRenderError` when a row sets no column, when rows set different columns, when
-  /// the sequence of a multi-row insert was empty, when a block sets a column twice, and on NaN.
-  public func render<Table>(_ statement: InsertStatement<Table>) throws -> String {
+  /// the sequence of a multi-row insert was empty, when a block sets a column twice, on NaN, and
+  /// when the rows need more placeholders than `maximumParameterCount`.
+  public func render<Table>(_ statement: InsertStatement<Table>) throws -> SQLStatement {
+    try parameterized { try sql(for: statement, $0) }
+  }
+
+  /// Throws `SQLRenderError` as `render(_:)` does, apart from the placeholder limit.
+  public func renderInline<Table>(_ statement: InsertStatement<Table>) throws -> String {
+    try inline { try sql(for: statement, $0) }
+  }
+
+  public func render(_ statement: InsertDefaultValuesStatement) -> SQLStatement {
+    SQLStatement(sql: sql(for: statement))
+  }
+
+  public func renderInline(_ statement: InsertDefaultValuesStatement) -> String {
+    sql(for: statement)
+  }
+
+  /// Throws `SQLRenderError` when the block sets no column or a column twice, when a value reads
+  /// another table or alias, on NaN, and when it needs more placeholders than
+  /// `maximumParameterCount`.
+  public func render(_ statement: UpdateStatement) throws -> SQLStatement {
+    try parameterized { try sql(for: statement, $0) }
+  }
+
+  /// Throws `SQLRenderError` as `render(_:)` does, apart from the placeholder limit.
+  public func renderInline(_ statement: UpdateStatement) throws -> String {
+    try inline { try sql(for: statement, $0) }
+  }
+
+  /// Throws `SQLRenderError` on NaN, and when the condition needs more placeholders than
+  /// `maximumParameterCount`.
+  public func render(_ statement: DeleteStatement) throws -> SQLStatement {
+    try parameterized { try sql(for: statement, $0) }
+  }
+
+  public func renderInline(_ statement: DeleteStatement) throws -> String {
+    try inline { try sql(for: statement, $0) }
+  }
+
+  /// Throws `SQLRenderError` on NaN, and when the query needs more placeholders than
+  /// `maximumParameterCount`.
+  public func render(_ query: Query) throws -> SQLStatement {
+    try parameterized { try sql(for: query, $0) }
+  }
+
+  public func renderInline(_ query: Query) throws -> String {
+    try inline { try sql(for: query, $0) }
+  }
+
+  /// Renders an expression on its own, such as a condition to put in SQL of your own.
+  public func render(_ selectable: some Selectable) throws -> SQLStatement {
+    try parameterized { try sql(for: selectable.node, $0) }
+  }
+
+  public func renderInline(_ selectable: some Selectable) throws -> String {
+    try inline { try sql(for: selectable.node, $0) }
+  }
+
+  func renderInline(_ expression: Expression) throws -> String {
+    try inline { try sql(for: expression, $0) }
+  }
+
+  // MARK: Rendering in one pass
+
+  /// Where values go as rendering writes the SQL left to right: into the SQL as literals, or out
+  /// as arguments, in the order of their placeholders.
+  private final class Values {
+    let isInline: Bool
+    var arguments: [SQLStatement.Argument] = []
+
+    init(isInline: Bool) {
+      self.isInline = isInline
+    }
+  }
+
+  private func parameterized(_ build: (Values) throws -> String) throws -> SQLStatement {
+    let values = Values(isInline: false)
+    let sql = try build(values)
+    guard values.arguments.count <= maximumParameterCount else {
+      throw SQLRenderError.tooManyParameters(
+        count: values.arguments.count, limit: maximumParameterCount)
+    }
+    return SQLStatement(sql: sql, arguments: values.arguments)
+  }
+
+  private func inline(_ build: (Values) throws -> String) throws -> String {
+    try build(Values(isInline: true))
+  }
+
+  private func sql(for value: SQLValue, _ values: Values) throws -> String {
+    if values.isInline {
+      return try renderLiteral(value)
+    }
+    try values.arguments.append(SQLStatement.Argument(value))
+    return "?"
+  }
+
+  private func sql(for statement: DMLStatement, _ values: Values) throws -> String {
+    switch statement.kind {
+    case .insert(let insertStatement):
+      return try sql(for: insertStatement, values)
+    case .insertDefaultValues(let insertStatement):
+      return sql(for: insertStatement)
+    case .update(let updateStatement):
+      return try sql(for: updateStatement, values)
+    case .delete(let deleteStatement):
+      return try sql(for: deleteStatement, values)
+    }
+  }
+
+  private func sql<Table>(for statement: InsertStatement<Table>, _ values: Values) throws -> String
+  {
     let base = "\(statement.mode.sqlPrefix) INTO \(renderIdentifier(statement.table.name))"
     guard let first = statement.rows.first else { throw SQLRenderError.noRows }
 
@@ -123,73 +247,72 @@ public struct SQLRenderer {
         throw SQLRenderError.rowsSetDifferentColumns(
           row: index + 1, columns: row.map(\.column), firstRow: columns)
       }
-      let values = try columns.map { try render(byColumn[$0]!) }
-      rows.append("(" + values.joined(separator: ", ") + ")")
+      let rendered = try columns.map { try sql(for: byColumn[$0]!, values) }
+      rows.append("(" + rendered.joined(separator: ", ") + ")")
     }
 
     let renderedColumns = columns.map(renderIdentifier).joined(separator: ", ")
     let conflictClause =
-      try statement.upsertClause.map { try renderUpsertClause($0, of: statement.table) } ?? ""
+      try statement.upsertClause.map { try sql(for: $0, of: statement.table, values) } ?? ""
     return "\(base) (\(renderedColumns)) VALUES \(rows.joined(separator: ", "))\(conflictClause)"
   }
 
-  public func render(_ statement: InsertDefaultValuesStatement) -> String {
+  private func sql(for statement: InsertDefaultValuesStatement) -> String {
     "\(statement.mode.sqlPrefix) INTO \(renderIdentifier(statement.table.name)) DEFAULT VALUES"
   }
 
-  /// Throws `SQLRenderError` when the block sets no column or a column twice, when a value reads
-  /// another table or alias, and on NaN.
-  public func render(_ statement: UpdateStatement) throws -> String {
+  private func sql(for statement: UpdateStatement, _ values: Values) throws -> String {
     try validate(statement.assignments, of: statement.table, in: "UPDATE")
 
-    let assignments = try statement.assignments.map { assignment in
-      try "\(renderIdentifier(assignment.column)) = \(render(assignment.value))"
-    }.joined(separator: ", ")
-
-    var sql =
-      "\(statement.mode.sqlPrefix) \(renderIdentifier(statement.table.name)) SET \(assignments)"
-
-    if let whereClause = statement.whereClause {
-      sql += try " WHERE \(render(whereClause))"
-    }
-
-    return sql
+    let table = renderIdentifier(statement.table.name)
+    let assignments = try sql(for: statement.assignments, values)
+    let condition = try sql(where: statement.whereClause, values)
+    return "\(statement.mode.sqlPrefix) \(table) SET \(assignments)\(condition)"
   }
 
-  public func render(_ statement: DeleteStatement) throws -> String {
-    var sql = "DELETE FROM \(renderIdentifier(statement.table.name))"
-
-    if let whereClause = statement.whereClause {
-      sql += try " WHERE \(render(whereClause))"
-    }
-
-    return sql
+  private func sql(for statement: DeleteStatement, _ values: Values) throws -> String {
+    let condition = try sql(where: statement.whereClause, values)
+    return "DELETE FROM \(renderIdentifier(statement.table.name))\(condition)"
   }
 
-  public func render(_ query: Query) throws -> String {
+  // Each clause is appended in SQL order, so the arguments stay in placeholder order. A new
+  // clause goes in its place in this sequence.
+  private func sql(for query: Query, _ values: Values) throws -> String {
     let columns =
       try query.selectedItems.isEmpty
       ? "*"
-      : query.selectedItems.map(render).joined(separator: ", ")
+      : query.selectedItems.map { try sql(for: $0, values) }.joined(separator: ", ")
 
     var sql = "SELECT \(columns) FROM \(renderTableSource(query.from))"
 
     for join in query.joins {
-      sql += try " \(join.kind.sqlToken) \(renderTableSource(join.source)) ON \(render(join.on))"
+      let source = renderTableSource(join.source)
+      sql += try " \(join.kind.sqlToken) \(source) ON \(self.sql(for: join.on, values))"
     }
 
-    if let whereClause = query.whereClause {
-      sql += try " WHERE \(render(whereClause))"
-    }
+    sql += try self.sql(where: query.whereClause, values)
 
     return sql
   }
 
-  public func render(_ selectable: some Selectable) throws -> String {
-    try render(selectable.node)
+  /// ` WHERE` and the condition, or nothing when there is none.
+  private func sql(where condition: Expression?, _ values: Values) throws -> String {
+    guard let condition else { return "" }
+    return try " WHERE \(sql(for: condition, values))"
   }
 
-  func render(_ expression: Expression) throws -> String {
+  /// The `column = value` list of `SET` or `DO UPDATE SET`.
+  private func sql(for assignments: [ColumnAssignment], _ values: Values) throws -> String {
+    try assignments.map { assignment in
+      try "\(renderIdentifier(assignment.column)) = \(sql(for: assignment.value, values))"
+    }.joined(separator: ", ")
+  }
+
+  private func sql(for expression: Expression, _ values: Values) throws -> String {
+    func sub(_ expression: Expression) throws -> String {
+      try sql(for: expression, values)
+    }
+
     switch expression {
     case .column(let name):
       return renderIdentifier(name)
@@ -198,31 +321,60 @@ public struct SQLRenderer {
     case .excludedColumn(let reference):
       return "excluded.\(renderIdentifier(reference.name))"
     case .literal(let value):
-      return try renderLiteral(value)
+      return try sql(for: value, values)
     case .functionCall(let call):
-      return try renderFunctionCall(call)
+      let arguments = try call.arguments.map { argument in
+        switch argument {
+        case .expression(let expression):
+          return try sub(expression)
+        case .star:
+          return "*"
+        }
+      }
+      return "\(call.name.sqlName)(\(arguments.joined(separator: ", ")))"
     case .comparison(let op, let lhs, let rhs):
-      return try "(\(render(lhs)) \(op.sqlToken) \(render(rhs)))"
+      return try "(\(sub(lhs)) \(op.sqlToken) \(sub(rhs)))"
     case .patternMatch(let op, let lhs, let rhs):
-      return try "(\(render(lhs)) \(op.sqlToken) \(render(rhs)))"
-    case .membership(let op, let lhs, let values):
-      let renderedValues = try values.map(render).joined(separator: ", ")
-      return try "(\(render(lhs)) \(op.sqlTokens) (\(renderedValues)))"
+      return try "(\(sub(lhs)) \(op.sqlToken) \(sub(rhs)))"
+    case .membership(let op, let lhs, let list):
+      let left = try sub(lhs)
+      let renderedValues = try list.map(sub).joined(separator: ", ")
+      return "(\(left) \(op.sqlTokens) (\(renderedValues)))"
     case .between(let expression, let lower, let upper, let negated):
       let token = negated ? "NOT BETWEEN" : "BETWEEN"
-      return try "(\(render(expression)) \(token) \(render(lower)) AND \(render(upper)))"
+      return try "(\(sub(expression)) \(token) \(sub(lower)) AND \(sub(upper)))"
     case .isNull(let expression):
-      return try "(\(render(expression)) IS NULL)"
+      return try "(\(sub(expression)) IS NULL)"
     case .isNotNull(let expression):
-      return try "(\(render(expression)) IS NOT NULL)"
+      return try "(\(sub(expression)) IS NOT NULL)"
     case .not(let expression):
-      return try "(NOT \(render(expression)))"
+      return try "(NOT \(sub(expression)))"
     case .and(let lhs, let rhs):
-      return try "(\(render(lhs)) AND \(render(rhs)))"
+      return try "(\(sub(lhs)) AND \(sub(rhs)))"
     case .or(let lhs, let rhs):
-      return try "(\(render(lhs)) OR \(render(rhs)))"
+      return try "(\(sub(lhs)) OR \(sub(rhs)))"
     }
   }
+
+  private func sql(for clause: UpsertClause, of table: TableSchema, _ values: Values) throws
+    -> String
+  {
+    let conflictTarget =
+      clause.conflictColumns.map { columns in
+        " (\(columns.map(renderIdentifier).joined(separator: ", ")))"
+      } ?? ""
+
+    switch clause.action {
+    case .doNothing:
+      return " ON CONFLICT\(conflictTarget) DO NOTHING"
+    case .update(let assignments):
+      try validate(assignments, of: table, in: "ON CONFLICT DO UPDATE")
+      let renderedAssignments = try sql(for: assignments, values)
+      return " ON CONFLICT\(conflictTarget) DO UPDATE SET \(renderedAssignments)"
+    }
+  }
+
+  // MARK: Pieces
 
   private func renderIdentifier(_ identifier: String) -> String {
     let escaped = identifier.replacingOccurrences(of: "\"", with: "\"\"")
@@ -244,39 +396,6 @@ public struct SQLRenderer {
     }
 
     return renderIdentifier(reference.name)
-  }
-
-  private func renderFunctionCall(_ call: SQLFunctionCall) throws -> String {
-    let renderedArguments = try call.arguments.map(renderFunctionArgument).joined(separator: ", ")
-    return "\(call.name.sqlName)(\(renderedArguments))"
-  }
-
-  private func renderFunctionArgument(_ argument: SQLFunctionArgument) throws -> String {
-    switch argument {
-    case .expression(let expression):
-      return try render(expression)
-    case .star:
-      return "*"
-    }
-  }
-
-  private func renderUpsertClause(_ clause: UpsertClause, of table: TableSchema) throws -> String {
-    let conflictTarget =
-      clause.conflictColumns.map { columns in
-        "(\(columns.map(renderIdentifier).joined(separator: ", ")))"
-      } ?? ""
-
-    switch clause.action {
-    case .doNothing:
-      return " ON CONFLICT\(conflictTarget.isEmpty ? "" : " \(conflictTarget)") DO NOTHING"
-    case .update(let assignments):
-      try validate(assignments, of: table, in: "ON CONFLICT DO UPDATE")
-      let renderedAssignments = try assignments.map { assignment in
-        try "\(renderIdentifier(assignment.column)) = \(render(assignment.value))"
-      }.joined(separator: ", ")
-      return
-        " ON CONFLICT\(conflictTarget.isEmpty ? "" : " \(conflictTarget)") DO UPDATE SET \(renderedAssignments)"
-    }
   }
 
   private func renderColumnDefinition(_ column: any ColumnRepresentable) throws -> String {
@@ -314,9 +433,7 @@ public struct SQLRenderer {
     case .boolean(let value):
       return value ? "TRUE" : "FALSE"
     case .timestamp(let value):
-      let formatter = ISO8601DateFormatter()
-      formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-      return "'\(formatter.string(from: value))'"
+      return "'\(timestampText(value))'"
     case .blob(let value):
       let hex = value.map { String(format: "%02X", $0) }.joined()
       return "X'\(hex)'"

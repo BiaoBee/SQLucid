@@ -48,52 +48,46 @@ struct JoinClause: Sendable {
 /// A `SELECT` query, written like SQL with `Query { SELECT … FROM … WHERE … }`. Render it with
 /// `SQLRenderer.render(_:)`.
 public struct Query: Sendable {
-  let from: TableSource
-  let selectedItems: [Expression]
-  let joins: [JoinClause]
-  let whereClause: Expression?
+  // Each clause has a default, and the methods below copy the query and change one clause, so a
+  // new clause only needs a property here and its own method.
+  var from: TableSource
+  var selectedItems: [Expression] = []
+  var joins: [JoinClause] = []
+  var whereClause: Expression?
 
-  init(
-    from: TableSource,
-    selectedItems: [Expression] = [],
-    joins: [JoinClause] = [],
-    whereClause: Expression? = nil
-  ) {
+  init(from: TableSource, selectedItems: [Expression] = []) {
     self.from = from
     self.selectedItems = selectedItems
-    self.joins = joins
-    self.whereClause = whereClause
   }
 
   func selecting(_ items: [any Selectable]) -> Query {
-    Query(
-      from: from,
-      selectedItems: items.map(\.node),
-      joins: joins,
-      whereClause: whereClause
-    )
+    var query = self
+    query.selectedItems = items.map(\.node)
+    return query
   }
 
   func `where`(_ condition: some SQLOperand<Bool>) -> Query {
-    Query(from: from, selectedItems: selectedItems, joins: joins, whereClause: condition.node)
+    filtered(by: condition.node)
   }
 
   func join(_ source: TableSource, on condition: some SQLOperand<Bool>) -> Query {
-    Query(
-      from: from,
-      selectedItems: selectedItems,
-      joins: joins + [JoinClause(kind: .inner, source: source, on: condition.node)],
-      whereClause: whereClause
-    )
+    adding(JoinClause(kind: .inner, source: source, on: condition.node))
   }
 
   func leftJoin(_ source: TableSource, on condition: some SQLOperand<Bool>) -> Query {
-    Query(
-      from: from,
-      selectedItems: selectedItems,
-      joins: joins + [JoinClause(kind: .left, source: source, on: condition.node)],
-      whereClause: whereClause
-    )
+    adding(JoinClause(kind: .left, source: source, on: condition.node))
+  }
+
+  func adding(_ join: JoinClause) -> Query {
+    var query = self
+    query.joins.append(join)
+    return query
+  }
+
+  func filtered(by condition: Expression?) -> Query {
+    var query = self
+    query.whereClause = condition
+    return query
   }
 }
 

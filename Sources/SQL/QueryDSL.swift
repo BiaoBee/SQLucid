@@ -461,12 +461,4 @@ extension Query {
   public init(@QueryBuilder _ content: () -> Query) {
     self = content()
   }
-
-  func adding(_ join: JoinClause) -> Query {
-    Query(from: from, selectedItems: selectedItems, joins: joins + [join], whereClause: whereClause)
-  }
-
-  func filtered(by condition: Expression?) -> Query {
-    Query(from: from, selectedItems: selectedItems, joins: joins, whereClause: condition)
-  }
 }

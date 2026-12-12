@@ -54,8 +54,14 @@ struct ReadmeTests {
       }
     }
 
+    let statement = try renderer.render(query)
     #expect(
-      try renderer.render(query)
+      statement.sql
+        == #"SELECT "users"."id", "users"."name" FROM "users" WHERE (("users"."active" = ?) AND ("users"."name" LIKE ?))"#
+    )
+    #expect(statement.arguments == [.integer(1), .text("%Swift%")])
+    #expect(
+      try renderer.renderInline(query)
         == #"SELECT "users"."id", "users"."name" FROM "users" WHERE (("users"."active" = TRUE) AND ("users"."name" LIKE '%Swift%'))"#
     )
   }
@@ -75,7 +81,7 @@ struct ReadmeTests {
     }
 
     #expect(
-      try renderer.render(query).hasSuffix(
+      try renderer.renderInline(query).hasSuffix(
         #"WHERE (("users"."active" = TRUE) AND (("users"."notes" IS NULL) OR ("users"."email" LIKE '%@example.com')))"#
       )
     )
@@ -94,7 +100,7 @@ struct ReadmeTests {
     }
 
     #expect(
-      try renderer.render(query)
+      try renderer.renderInline(query)
         == #"SELECT "users"."name", "posts"."title" FROM "users" INNER JOIN "posts" ON ("users"."id" = "posts"."user_id") WHERE ("posts"."title" LIKE '%Swift%')"#
     )
   }
@@ -113,13 +119,13 @@ struct ReadmeTests {
     }
 
     #expect(
-      try renderer.render(query)
+      try renderer.renderInline(query)
         == #"SELECT "employees"."name", "m"."name" FROM "employees" LEFT JOIN "employees" AS "m" ON ("employees"."manager_id" = "m"."id")"#
     )
   }
 
   @Test("Rendering: a column or expression on its own")
   func testExpression() throws {
-    #expect(try renderer.render(User.name.upper()) == #"UPPER("users"."name")"#)
+    #expect(try renderer.renderInline(User.name.upper()) == #"UPPER("users"."name")"#)
   }
 }

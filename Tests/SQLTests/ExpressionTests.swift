@@ -84,7 +84,7 @@ struct ExpressionRenderingTests {
     let name = Column<String>(name: "name")
 
     let expression = (age > 18) && ((name == "Biao") || !(active == true))
-    let rendered = try SQLRenderer().render(expression)
+    let rendered = try SQLRenderer().renderInline(expression)
 
     #expect(
       rendered
@@ -107,7 +107,7 @@ struct ExpressionRenderingTests {
       && name.like("%Biao%")
       && nickname.notLike("admin_%")
 
-    let rendered = try SQLRenderer().render(expression)
+    let rendered = try SQLRenderer().renderInline(expression)
 
     #expect(
       rendered
@@ -163,11 +163,12 @@ struct FunctionCallTests {
 
     let comparedExpression = name.lower().coalesce(with: nickname.lower()) == "biao"
 
-    let lowerRendered = try SQLRenderer().render(name.lower())
-    let coalesceRendered = try SQLRenderer().render(name.lower().coalesce(with: nickname.lower()))
-    let countRendered = try SQLRenderer().render(COUNT(*))
-    let absRendered = try SQLRenderer().render(age.abs())
-    let comparedRendered = try SQLRenderer().render(comparedExpression)
+    let lowerRendered = try SQLRenderer().renderInline(name.lower())
+    let coalesceRendered = try SQLRenderer().renderInline(
+      name.lower().coalesce(with: nickname.lower()))
+    let countRendered = try SQLRenderer().renderInline(COUNT(*))
+    let absRendered = try SQLRenderer().renderInline(age.abs())
+    let comparedRendered = try SQLRenderer().renderInline(comparedExpression)
 
     #expect(lowerRendered == "LOWER(\"name\")")
     #expect(coalesceRendered == "COALESCE(LOWER(\"name\"), LOWER(\"nickname\"))")
@@ -186,7 +187,7 @@ struct TypedExpressionTests {
   let score = Column<Double>(name: "score")
 
   func sql(_ selectable: some Selectable) throws -> String {
-    try SQLRenderer().render(selectable)
+    try SQLRenderer().renderInline(selectable)
   }
 
   @Test("Expressions compare with values, columns, and other expressions")
@@ -336,17 +337,18 @@ struct TypedExpressionTests {
     let renderer = SQLRenderer()
 
     #expect(
-      try renderer.render(users.update(where: active) { age.set(name.length()) })
+      try renderer.renderInline(users.update(where: active) { age.set(name.length()) })
         == "UPDATE \"users\" SET \"age\" = LENGTH(\"name\") WHERE \"active\""
     )
     #expect(
-      try renderer.render(users.delete(where: active)) == "DELETE FROM \"users\" WHERE \"active\"")
-    #expect(try renderer.render(users.delete()) == "DELETE FROM \"users\"")
+      try renderer.renderInline(users.delete(where: active))
+        == "DELETE FROM \"users\" WHERE \"active\"")
+    #expect(try renderer.renderInline(users.delete()) == "DELETE FROM \"users\"")
     #expect(
-      try renderer.render(users.update { age.set(1) }) == "UPDATE \"users\" SET \"age\" = 1"
+      try renderer.renderInline(users.update { age.set(1) }) == "UPDATE \"users\" SET \"age\" = 1"
     )
     #expect(
-      try renderer.render(users.select().where(active))
+      try renderer.renderInline(users.select().where(active))
         == "SELECT * FROM \"users\" WHERE \"active\"")
   }
 }

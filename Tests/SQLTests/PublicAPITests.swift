@@ -37,7 +37,7 @@ struct PublicAPITests {
     }
 
     #expect(
-      try SQLRenderer().render(query)
+      try SQLRenderer().renderInline(query)
         == "SELECT \"accounts\".\"id\", COUNT(*) FROM \"accounts\" WHERE ((UPPER(\"accounts\".\"name\") = 'A') AND \"accounts\".\"active\")"
     )
   }
@@ -45,7 +45,8 @@ struct PublicAPITests {
   @Test("Expressions can be rendered on their own")
   func testRenderingAnExpression() throws {
     #expect(
-      try SQLRenderer().render(PublicAPIAccount.name.lower()) == "LOWER(\"accounts\".\"name\")")
+      try SQLRenderer().renderInline(PublicAPIAccount.name.lower())
+        == "LOWER(\"accounts\".\"name\")")
   }
 
   @Test("Indexes and conflict targets name the table's columns with a leading dot")
@@ -62,11 +63,11 @@ struct PublicAPITests {
       try renderer.render(.createIndex(PublicAPIAccount.index(name: "a", columns: .name, .active)))
         == "CREATE INDEX \"a\" ON \"accounts\" (\"name\", \"active\")")
     #expect(
-      try renderer.render(
+      try renderer.renderInline(
         PublicAPIAccount.insert { .id(1) }.onConflictDoNothing(columns: .id, .name))
         == "INSERT INTO \"accounts\" (\"id\") VALUES (1) ON CONFLICT (\"id\", \"name\") DO NOTHING")
     #expect(
-      try renderer.render(PublicAPIAccount.insert { .id(1) }.onConflictUpdate { .name("x") })
+      try renderer.renderInline(PublicAPIAccount.insert { .id(1) }.onConflictUpdate { .name("x") })
         == "INSERT INTO \"accounts\" (\"id\") VALUES (1) ON CONFLICT DO UPDATE SET \"name\" = 'x'")
   }
 
@@ -98,18 +99,19 @@ struct PublicAPITests {
     let renderer = SQLRenderer()
 
     #expect(
-      try renderer.render(single) == "INSERT INTO \"accounts\" (\"id\", \"name\") VALUES (1, 'Ada')"
+      try renderer.renderInline(single)
+        == "INSERT INTO \"accounts\" (\"id\", \"name\") VALUES (1, 'Ada')"
     )
     #expect(
-      try renderer.render(many)
+      try renderer.renderInline(many)
         == "INSERT INTO \"accounts\" (\"id\", \"name\", \"active\") VALUES (2, 'Bob', TRUE), (3, 'Cy', TRUE) ON CONFLICT (\"id\") DO UPDATE SET \"name\" = excluded.\"name\""
     )
     #expect(
-      try renderer.render(update)
+      try renderer.renderInline(update)
         == "UPDATE \"accounts\" SET \"name\" = UPPER(\"accounts\".\"name\"), \"active\" = (\"accounts\".\"id\" > 1) WHERE (\"accounts\".\"id\" = 1)"
     )
     #expect(
-      try renderer.render(
+      try renderer.renderInline(
         .delete(PublicAPIAccount.delete(where: PublicAPIAccount.active == false)))
         == "DELETE FROM \"accounts\" WHERE (\"accounts\".\"active\" = FALSE)")
   }

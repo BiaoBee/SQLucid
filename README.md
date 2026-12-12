@@ -36,6 +36,7 @@ The repository currently includes:
   - `UPDATE`
   - `DELETE`
   - SQLite upsert forms
+- bound parameters: writes and queries render as SQL with `?` and the values to bind
 
 ## Package Layout
 
@@ -173,8 +174,19 @@ let query = Query {
   }
 }
 
-let sql = try SQLRenderer().render(query)
+let statement = try SQLRenderer().render(query)
 ```
+
+`render` returns the SQL with a `?` for each value, and the values to bind, in order:
+
+```swift
+statement.sql
+// SELECT "users"."id", "users"."name" FROM "users" WHERE (("users"."active" = ?) AND ("users"."name" LIKE ?))
+statement.arguments
+// [.integer(1), .text("%Swift%")]
+```
+
+`renderInline(query)` writes the values into the SQL instead, for logs and tests. The examples below show SQL that way:
 
 ```sql
 SELECT "users"."id", "users"."name" FROM "users" WHERE (("users"."active" = TRUE) AND ("users"."name" LIKE '%Swift%'))
@@ -408,7 +420,7 @@ let clear = User.update(where: User.id == 1) {
 
 Setting a `NOT NULL` column to nil is a compile error. So is a value of the wrong type, which reports the column and its type, such as `'name' is a column of type String`, and a column of another table, such as `.title("x")` in a `User.insert`.
 
-A `Double` that is infinite renders as `9e999` or `-9e999`, which SQLite reads as infinity. NaN makes rendering throw, since SQLite would store it as `NULL`.
+A `Double` that is infinite is bound as infinity. `renderInline`, which has no way to write it as a literal, writes `9e999` or `-9e999`, which SQLite reads as infinity. NaN makes rendering throw, since SQLite would store it as `NULL`, bound or not.
 
 Some mistakes depend on values, so the types can't catch them. Rendering an insert, update or upsert throws `SQLRenderError` on these, and the caller decides what to do:
 
@@ -426,8 +438,8 @@ let update = User.update(where: User.id == 1) {
   if let bio { .notes(bio) }
 }
 do {
-  let sql = try SQLRenderer().render(update)
-  // run sql
+  let statement = try SQLRenderer().render(update)
+  // prepare statement.sql and bind statement.arguments
 } catch SQLRenderError.noColumnSet {
   // nothing to update
 }
@@ -465,25 +477,30 @@ let upsert = User
 ```swift
 let renderer = SQLRenderer()
 
-try renderer.render(query)
-try renderer.renderCreateTable(User.schema)
-try renderer.render(.dropTable(name: "users", ifExists: true))
+try renderer.render(query)             // an SQLStatement: SQL with ? and the values to bind
 try renderer.render(insert)            // or render(.insert(insert)), as a DMLStatement
 try renderer.render(User.name.upper()) // a column or expression on its own: UPPER("users"."name")
+try renderer.renderInline(update)      // a String, with the values written in as literals
+try renderer.renderCreateTable(User.schema)
+try renderer.render(.dropTable(name: "users", ifExists: true))
 renderer.renderDropTable(name: "users") // can't fail, so no try
 ```
+
+Queries, inserts, updates and deletes render as an `SQLStatement`. Prepare its `sql` and bind each of its `arguments` to the `?` in the same position, such as with `sqlite3_bind_int64` for `.integer`. A value never becomes part of the SQL, so text needs no escaping and keeps a NUL character, and the SQL is the same for any values, so one prepared statement can be reused. An argument is one of SQLite's own kinds of value: a `Bool` is already `0` or `1`, and a `Date` is already ISO 8601 text with milliseconds, in UTC, as `renderInline` writes it.
+
+SQLite allows at most 32,766 values in one statement by default, so `render` throws `SQLRenderError.tooManyParameters` on more, such as a multi-row insert of thousands of rows. `SQLRenderer(maximumParameterCount:)` sets another limit. DDL takes no placeholders in SQLite, so `renderCreateTable` and `render` of a `DDLStatement` return a `String`, with defaults written in.
 
 Rendering throws `SQLRenderError` when a statement's values make it invalid, such as NaN or a block whose lines were all skipped: see [Update](#update). `renderDropTable`, `renderDropIndex`, `renderCreateIndex` and `render` of an `insertDefaultValues()` statement can't fail, so they don't throw. A statement only the internal API or a hand-written schema can get wrong, such as a `CREATE TABLE` with no columns, still stops the app.
 
 The current renderer is SQLite-focused:
 
-- booleans are rendered as `TRUE` / `FALSE`
+- `renderInline` writes booleans as `TRUE` / `FALSE`, and `render` binds them as `1` / `0`
 - SQLite column types are used for schema output
 - SQLite-specific insert and upsert forms are supported
 
 ## Testing
 
-The project is backed by focused API-shape and SQL rendering tests in [Tests/SQLTests](Tests/SQLTests), and macro expansion tests in [Tests/SQLMacrosPluginTests](Tests/SQLMacrosPluginTests). Tests check that rendering throws `SQLRenderError` on mistakes that depend on values, and exit tests that the safety nets for the internal API stop, with their message. Execution tests run the rendered SQL against SQLite.
+The project is backed by focused API-shape and SQL rendering tests in [Tests/SQLTests](Tests/SQLTests), and macro expansion tests in [Tests/SQLMacrosPluginTests](Tests/SQLMacrosPluginTests). Tests check that rendering throws `SQLRenderError` on mistakes that depend on values, and exit tests that the safety nets for the internal API stop, with their message. Execution tests prepare the rendered SQL on SQLite and bind its arguments, as an app would.
 
 Run the suite with:
 

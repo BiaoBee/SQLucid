@@ -53,7 +53,7 @@ struct RendererPreconditionTests {
   func testInsertWithoutRows() throws {
     let schema = TableSchema(name: "t", columns: [Column<Int>(name: "a")])
     #expect(throws: SQLRenderError.noRows) {
-      try SQLRenderer().render(InsertStatement<Void>(table: schema, rows: []))
+      try SQLRenderer().renderInline(InsertStatement<Void>(table: schema, rows: []))
     }
   }
 
@@ -61,7 +61,7 @@ struct RendererPreconditionTests {
   func testInsertWithoutColumns() throws {
     let schema = TableSchema(name: "t", columns: [Column<Int>(name: "a")])
     #expect(throws: SQLRenderError.noColumnSet(clause: "INSERT row 1")) {
-      try SQLRenderer().render(InsertStatement<Void>(table: schema, rows: [[]]))
+      try SQLRenderer().renderInline(InsertStatement<Void>(table: schema, rows: [[]]))
     }
   }
 
@@ -69,7 +69,7 @@ struct RendererPreconditionTests {
   func testNaN() throws {
     let d = Column<Double>(name: "d")
     let error = #expect(throws: SQLRenderError.notANumber) {
-      try SQLRenderer().render(TableSchema(name: "t", columns: [d]).insert { d.set(.nan) })
+      try SQLRenderer().renderInline(TableSchema(name: "t", columns: [d]).insert { d.set(.nan) })
     }
     #expect(error?.description == "SQLite can't store NaN: it would become NULL")
   }
@@ -94,7 +94,7 @@ struct RendererPreconditionTests {
   func testRenderUpdateWithoutAssignments() throws {
     let schema = TableSchema(name: "t", columns: [Column<Int>(name: "a")])
     #expect(throws: SQLRenderError.noColumnSet(clause: "UPDATE")) {
-      try SQLRenderer().render(UpdateStatement(table: schema, assignments: []))
+      try SQLRenderer().renderInline(UpdateStatement(table: schema, assignments: []))
     }
   }
 }

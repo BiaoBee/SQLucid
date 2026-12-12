@@ -74,7 +74,7 @@ struct MacroTests {
       .select([User.id, User.email, User.name])
       .where((User.email.like("%@example.com")) && (User.age.isNull))
 
-    let rendered = try SQLRenderer().render(query)
+    let rendered = try SQLRenderer().renderInline(query)
 
     #expect(
       rendered

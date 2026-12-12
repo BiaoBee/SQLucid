@@ -46,7 +46,7 @@ struct QueryDSLTests {
     }
 
     #expect(
-      try renderer.render(query)
+      try renderer.renderInline(query)
         == #"SELECT "users"."id", UPPER("users"."name"), "p"."title" FROM "users" INNER JOIN "posts" AS "p" ON ("users"."id" = "p"."user_id") WHERE ((("users"."active" = TRUE) AND ("users"."email" IS NOT NULL)) AND ("users"."name" LIKE 'A%'))"#
     )
   }
@@ -54,13 +54,13 @@ struct QueryDSLTests {
   @Test("SELECT(*) selects every column, and COUNT(*) counts rows")
   func testStar() throws {
     #expect(
-      try renderer.render(
+      try renderer.renderInline(
         Query {
           SELECT(*)
           FROM(User.self)
         }) == #"SELECT * FROM "users""#)
     #expect(
-      try renderer.render(
+      try renderer.renderInline(
         Query {
           SELECT { COUNT(*) }
           FROM(User.as("u"))
@@ -82,7 +82,7 @@ struct QueryDSLTests {
       }
     }
 
-    #expect(try renderer.render(query) == #"SELECT "users"."id" FROM "users""#)
+    #expect(try renderer.renderInline(query) == #"SELECT "users"."id" FROM "users""#)
   }
 
   @Test("if/else, switch and for each contribute their lines")
@@ -107,11 +107,11 @@ struct QueryDSLTests {
     }
 
     #expect(
-      try renderer.render(query(admin: true, ids: []))
+      try renderer.renderInline(query(admin: true, ids: []))
         == #"SELECT "users"."id" FROM "users" WHERE (("users"."active" = TRUE) AND ("users"."email" IS NULL))"#
     )
     #expect(
-      try renderer.render(query(admin: false, ids: [1, 2]))
+      try renderer.renderInline(query(admin: false, ids: [1, 2]))
         == #"SELECT "users"."id" FROM "users" WHERE (((("users"."id" > 0) AND ("users"."email" IS NOT NULL)) AND ("users"."id" <> 1)) AND ("users"."id" <> 2))"#
     )
   }
@@ -135,7 +135,7 @@ struct QueryDSLTests {
     }
 
     #expect(
-      try renderer.render(query)
+      try renderer.renderInline(query)
         == #"SELECT "users"."id" FROM "users" WHERE ((("users"."active" = TRUE) AND (("users"."email" IS NULL) OR ("users"."email" LIKE '%@example.com'))) AND (NOT (("users"."id" = 1) AND ("users"."name" = 'x'))))"#
     )
   }
@@ -160,11 +160,11 @@ struct QueryDSLTests {
     }
 
     #expect(
-      try renderer.render(query(strict: true))
+      try renderer.renderInline(query(strict: true))
         == #"SELECT "users"."id" FROM "users" WHERE (("users"."active" = TRUE) OR (NOT ("users"."email" IS NULL)))"#
     )
     #expect(
-      try renderer.render(query(strict: false))
+      try renderer.renderInline(query(strict: false))
         == #"SELECT "users"."id" FROM "users" WHERE (("users"."id" > 0) OR (NOT ("users"."email" IS NULL)))"#
     )
   }
@@ -178,7 +178,7 @@ struct QueryDSLTests {
 
     func render(@PredicateBuilder _ conditions: () -> PredicateBuilder.Conditions) throws -> String
     {
-      try renderer.render(
+      try renderer.renderInline(
         Query {
           SELECT { User.id }
           FROM(User.self)
@@ -230,7 +230,7 @@ struct QueryDSLTests {
     }
 
     #expect(
-      try renderer.render(query)
+      try renderer.renderInline(query)
         == #"SELECT "users"."name", "posts"."title", "p"."title" FROM "users" INNER JOIN "posts" ON ("users"."id" = "posts"."user_id") LEFT JOIN "posts" AS "p" ON (("users"."id" = "p"."user_id") AND ("p"."id" <> "posts"."id"))"#
     )
   }
@@ -260,7 +260,7 @@ struct QueryDSLTests {
     }
 
     #expect(
-      try renderer.render(query)
+      try renderer.renderInline(query)
         == #"SELECT * FROM "users" INNER JOIN "posts" ON (("users"."id" = "posts"."user_id") AND ("posts"."id" <> 0)) LEFT JOIN "posts" AS "p" ON (("users"."id" = "p"."user_id") AND (((("p"."title" = 'a') OR ("p"."id" = 1)) OR ("p"."id" = 2)) OR (NOT ("p"."id" = 3))))"#
     )
   }
@@ -276,7 +276,7 @@ struct QueryDSLTests {
     }
 
     #expect(
-      try renderer.render(query)
+      try renderer.renderInline(query)
         == #"SELECT "u"."name" FROM "users" AS "u" WHERE "u"."active""#)
   }
 }

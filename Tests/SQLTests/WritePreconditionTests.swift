@@ -17,7 +17,7 @@ struct WritePreconditionTests {
       if flag { a.set(1) }
     }
     let error = #expect(throws: SQLRenderError.noColumnSet(clause: "INSERT row 1")) {
-      try SQLRenderer().render(insert)
+      try SQLRenderer().renderInline(insert)
     }
     #expect(error?.description.hasPrefix("INSERT row 1 sets no column") == true)
   }
@@ -26,7 +26,7 @@ struct WritePreconditionTests {
   func testInsertEmptySequence() throws {
     let a = Column<Int>(name: "a")
     let insert = TableSchema(name: "t", columns: [a]).insert([Int]()) { a.set($0) }
-    #expect(throws: SQLRenderError.noRows) { try SQLRenderer().render(insert) }
+    #expect(throws: SQLRenderError.noRows) { try SQLRenderer().renderInline(insert) }
   }
 
   @Test("A multi-row insert whose rows set different columns throws when rendered")
@@ -40,7 +40,7 @@ struct WritePreconditionTests {
     let error = #expect(
       throws: SQLRenderError.rowsSetDifferentColumns(row: 2, columns: ["a", "b"], firstRow: ["a"])
     ) {
-      try SQLRenderer().render(insert)
+      try SQLRenderer().renderInline(insert)
     }
     #expect(error?.description.hasSuffix("every row must set the same columns") == true)
   }
@@ -66,7 +66,7 @@ struct WritePreconditionTests {
       a.set(2)
     }
     let error = #expect(throws: SQLRenderError.columnSetTwice(clause: "INSERT", column: "a")) {
-      try SQLRenderer().render(insert)
+      try SQLRenderer().renderInline(insert)
     }
     #expect(error?.description == "INSERT sets 'a' more than once")
   }
@@ -79,7 +79,7 @@ struct WritePreconditionTests {
       a.set(2)
     }
     #expect(throws: SQLRenderError.columnSetTwice(clause: "UPDATE", column: "a")) {
-      try SQLRenderer().render(update)
+      try SQLRenderer().renderInline(update)
     }
   }
 
@@ -95,7 +95,7 @@ struct WritePreconditionTests {
     #expect(
       throws: SQLRenderError.columnSetTwice(clause: "ON CONFLICT DO UPDATE", column: "b")
     ) {
-      try SQLRenderer().render(upsert)
+      try SQLRenderer().renderInline(upsert)
     }
   }
 
@@ -168,7 +168,7 @@ struct WritePreconditionTests {
       throws: SQLRenderError.readsAnotherTable(
         clause: "UPDATE", table: "t", column: "name", reference: "u.name")
     ) {
-      try SQLRenderer().render(update)
+      try SQLRenderer().renderInline(update)
     }
     #expect(
       error?.description
@@ -201,14 +201,14 @@ struct WritePreconditionTests {
     let flag = false
     let update = TableSchema(name: "t", columns: [a]).update(where: a > 0) { if flag { a.set(1) } }
     let error = #expect(throws: SQLRenderError.noColumnSet(clause: "UPDATE")) {
-      try SQLRenderer().render(update)
+      try SQLRenderer().renderInline(update)
     }
     #expect(error?.description == "UPDATE sets no column: every line of its block was skipped")
 
     let upsert = TableSchema(name: "t", columns: [a]).insert { a.set(1) }
       .onConflictUpdate { if flag { a.set(2) } }
     #expect(throws: SQLRenderError.noColumnSet(clause: "ON CONFLICT DO UPDATE")) {
-      try SQLRenderer().render(upsert)
+      try SQLRenderer().renderInline(upsert)
     }
   }
 

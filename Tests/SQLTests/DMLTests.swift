@@ -35,17 +35,18 @@ struct DMLTests {
     }
 
     #expect(
-      try SQLRenderer().render(statement)
+      try SQLRenderer().renderInline(statement)
         == "INSERT INTO \"users\" (\"name\", \"id\", \"age\") VALUES ('Biao', 1, 18)"
     )
     #expect(
-      SQLRenderer().render(users.insertDefaultValues()) == "INSERT INTO \"users\" DEFAULT VALUES")
+      SQLRenderer().renderInline(users.insertDefaultValues())
+        == "INSERT INTO \"users\" DEFAULT VALUES")
   }
 
   @Test("A column left out by if, if let or switch is left out of the INSERT")
   func testInsertWithControlFlow() async throws {
     func insert(note: String?, adult: Bool) throws -> String {
-      try SQLRenderer().render(
+      try SQLRenderer().renderInline(
         users.insert {
           id.set(1)
           if let note { notes.set(note) }
@@ -82,7 +83,7 @@ struct DMLTests {
     }
 
     #expect(
-      try SQLRenderer().render(statement)
+      try SQLRenderer().renderInline(statement)
         == "INSERT OR IGNORE INTO \"users\" (\"id\", \"name\", \"age\") VALUES (1, 'Biao', 18), (2, 'Luo', 21)"
     )
   }
@@ -97,11 +98,11 @@ struct DMLTests {
     .onConflictUpdate(columns: .id) { _, excluded in .body(excluded.body) }
 
     #expect(
-      try SQLRenderer().render(insert)
+      try SQLRenderer().renderInline(insert)
         == "INSERT INTO \"notes\" (\"id\", \"body\") VALUES (1, 'x') ON CONFLICT (\"id\") DO UPDATE SET \"body\" = excluded.\"body\""
     )
     #expect(
-      try SQLRenderer().render(Note.update { .body("y") })
+      try SQLRenderer().renderInline(Note.update { .body("y") })
         == "UPDATE \"notes\" SET \"body\" = 'y'")
   }
 
@@ -129,7 +130,7 @@ struct DMLTests {
     }
 
     #expect(
-      try SQLRenderer().render(statement)
+      try SQLRenderer().renderInline(statement)
         == "UPDATE \"users\" SET \"name\" = LOWER(\"name\"), \"age\" = 21, \"active\" = TRUE WHERE (\"age\" > 18)"
     )
   }
@@ -150,7 +151,7 @@ struct DMLTests {
     }
 
     #expect(
-      try SQLRenderer().render(statement)
+      try SQLRenderer().renderInline(statement)
         == "UPDATE OR IGNORE \"users\" SET \"name\" = 'Biao'"
     )
   }
@@ -170,7 +171,7 @@ struct DMLTests {
     let statement = users.delete(where: Column<Int>(name: "age") < 18)
 
     #expect(
-      try SQLRenderer().render(statement)
+      try SQLRenderer().renderInline(statement)
         == "DELETE FROM \"users\" WHERE (\"age\" < 18)"
     )
   }
@@ -202,11 +203,11 @@ struct DMLTests {
       }
 
     #expect(
-      try SQLRenderer().render(doNothing)
+      try SQLRenderer().renderInline(doNothing)
         == "INSERT INTO \"users\" (\"id\", \"name\", \"age\") VALUES (1, 'Biao', 18) ON CONFLICT (\"id\") DO NOTHING"
     )
     #expect(
-      try SQLRenderer().render(doUpdate)
+      try SQLRenderer().renderInline(doUpdate)
         == "INSERT INTO \"users\" (\"id\", \"name\", \"age\") VALUES (1, 'Biao', 18) ON CONFLICT (\"id\") DO UPDATE SET \"name\" = excluded.\"name\", \"age\" = excluded.\"age\""
     )
   }
@@ -217,25 +218,25 @@ struct DMLTests {
     let missing: String? = nil
 
     #expect(
-      try renderer.render(
+      try renderer.renderInline(
         users.insert {
           id.set(1)
           notes.set(nil)
         }) == "INSERT INTO \"users\" (\"id\", \"notes\") VALUES (1, NULL)"
     )
     #expect(
-      try renderer.render(
+      try renderer.renderInline(
         users.insert {
           id.set(1)
           notes.set(missing)
         }) == "INSERT INTO \"users\" (\"id\", \"notes\") VALUES (1, NULL)"
     )
     #expect(
-      try renderer.render(users.update { notes.set(nil) })
+      try renderer.renderInline(users.update { notes.set(nil) })
         == "UPDATE \"users\" SET \"notes\" = NULL"
     )
     #expect(
-      try renderer.render(
+      try renderer.renderInline(
         users.insert {
           id.set(1)
           notes.set("x")
@@ -263,16 +264,16 @@ struct DMLTests {
     let renderer = SQLRenderer()
 
     #expect(
-      try renderer.render(users.insert(mode: .orReplace) { id.set(1) })
+      try renderer.renderInline(users.insert(mode: .orReplace) { id.set(1) })
         == "INSERT OR REPLACE INTO \"users\" (\"id\") VALUES (1)")
     #expect(
-      try renderer.render(users.insert(mode: .orIgnore) { id.set(1) }.onConflictDoNothing())
+      try renderer.renderInline(users.insert(mode: .orIgnore) { id.set(1) }.onConflictDoNothing())
         == "INSERT OR IGNORE INTO \"users\" (\"id\") VALUES (1) ON CONFLICT DO NOTHING")
     #expect(
-      renderer.render(users.insertDefaultValues(mode: .orIgnore))
+      renderer.renderInline(users.insertDefaultValues(mode: .orIgnore))
         == "INSERT OR IGNORE INTO \"users\" DEFAULT VALUES")
     #expect(
-      try renderer.render(users.update(where: id == 1, mode: .orRollback) { age.set(2) })
+      try renderer.renderInline(users.update(where: id == 1, mode: .orRollback) { age.set(2) })
         == "UPDATE OR ROLLBACK \"users\" SET \"age\" = 2 WHERE (\"id\" = 1)")
   }
 
@@ -285,7 +286,7 @@ struct DMLTests {
     }
 
     #expect(
-      try SQLRenderer().render(insert.onConflictDoNothing(columns: .id, .body))
+      try SQLRenderer().renderInline(insert.onConflictDoNothing(columns: .id, .body))
         == "INSERT INTO \"notes\" (\"id\", \"body\") VALUES (1, 'x') ON CONFLICT (\"id\", \"body\") DO NOTHING"
     )
   }
@@ -300,7 +301,7 @@ struct DMLTests {
     }
 
     #expect(
-      try SQLRenderer().render(statement)
+      try SQLRenderer().renderInline(statement)
         == "INSERT INTO \"users\" (\"id\", \"name\") VALUES (1, 'new')")
   }
 
@@ -310,7 +311,7 @@ struct DMLTests {
     let table = TableSchema(name: "t", columns: [score])
 
     #expect(
-      try SQLRenderer().render(
+      try SQLRenderer().renderInline(
         table.insert([Double.infinity, -.infinity]) { score.set($0) })
         == "INSERT INTO \"t\" (\"score\") VALUES (9e999), (-9e999)")
   }
@@ -320,13 +321,13 @@ struct DMLTests {
     let renderer = SQLRenderer()
 
     #expect(
-      try renderer.render(Odd.insert { .id(1).delete(true).update(nil) })
+      try renderer.renderInline(Odd.insert { .id(1).delete(true).update(nil) })
         == "INSERT INTO \"odd\" (\"id\", \"delete\", \"update\") VALUES (1, TRUE, NULL)")
     #expect(
-      try renderer.render(Odd.update(where: Odd.delete == true) { .update("x") })
+      try renderer.renderInline(Odd.update(where: Odd.delete == true) { .update("x") })
         == "UPDATE \"odd\" SET \"update\" = 'x' WHERE (\"odd\".\"delete\" = TRUE)")
     #expect(
-      try renderer.render(Odd.delete(where: Odd.delete == true))
+      try renderer.renderInline(Odd.delete(where: Odd.delete == true))
         == "DELETE FROM \"odd\" WHERE (\"odd\".\"delete\" = TRUE)")
   }
 }
