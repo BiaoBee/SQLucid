@@ -1118,6 +1118,30 @@
         } == ["3", "2", "4", "5", "1"])
     }
 
+    @Test("LIMIT and its offset page through sorted rows")
+    func testLimit() throws {
+      let database = try makeDatabaseWithSamples()
+
+      func ids(_ count: Int, offset: Int? = nil) throws -> [String?] {
+        let query = Query {
+          SELECT { Sample.id }
+          FROM(Sample.self)
+          ORDER_BY { Sample.id.descending() }
+          LIMIT(count, offset: offset)
+        }
+        let rows = try database.run(renderer.render(query))
+        #expect(try database.run(renderer.renderInline(query)) == rows)
+        return rows.map { $0[0] }
+      }
+
+      #expect(try ids(2) == ["5", "4"])
+      #expect(try ids(2, offset: 0) == ["5", "4"])
+      #expect(try ids(2, offset: 2) == ["3", "2"])
+      #expect(try ids(2, offset: 4) == ["1"])
+      #expect(try ids(2, offset: 6) == [])
+      #expect(try ids(0) == [])
+    }
+
     @Test("Hostile text and identifiers are stored as plain data")
     func testQuoting() throws {
       let database = try SQLiteDatabase()

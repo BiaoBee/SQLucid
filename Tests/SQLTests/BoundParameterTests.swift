@@ -69,7 +69,7 @@ struct BoundParameterTests {
       ])
   }
 
-  @Test("A query binds its selected values, join, WHERE, then ORDER BY, and lists in order")
+  @Test("A query binds its selected values, join, WHERE, ORDER BY, then LIMIT, and lists in order")
   func testQueryOrder() throws {
     let ticket = Ticket.as("t")
     let statement = try renderer.render(
@@ -88,12 +88,14 @@ struct BoundParameterTests {
           Event.note.coalesce(with: "zz").descending()
           Event.id.ascending()
         }
+        LIMIT(20, offset: 0)
       })
     #expect(
       statement.arguments == [
         .text("untitled"), .text("X0"), .integer(3), .integer(1), .integer(2), .real(1.5),
-        .real(2.5), .text("a%"), .text("zz"),
+        .real(2.5), .text("a%"), .text("zz"), .integer(20), .integer(0),
       ])
+    #expect(statement.sql.hasSuffix(" LIMIT ? OFFSET ?"))
     #expect(!statement.sql.contains("'"))
     #expect(statement.sql.filter { $0 == "?" }.count == statement.arguments.count)
   }

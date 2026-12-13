@@ -119,6 +119,23 @@ struct ReadmeTests {
         #"ORDER BY ("users"."age" IS NULL) ASC, "users"."age" ASC"#))
   }
 
+  @Test("Limiting")
+  func testLimit() throws {
+    func users(page: Int) -> Query {
+      Query {
+        SELECT(*)
+        FROM(User.self)
+        ORDER_BY { User.id.ascending() }
+        LIMIT(20, offset: page * 20)
+      }
+    }
+
+    let statement = try renderer.render(users(page: 2))
+    #expect(
+      statement.sql == #"SELECT * FROM "users" ORDER BY "users"."id" ASC LIMIT ? OFFSET ?"#)
+    #expect(statement.arguments == [.integer(20), .integer(40)])
+  }
+
   @Test("Joins and aliases: a join")
   func testJoin() throws {
     let query = Query {

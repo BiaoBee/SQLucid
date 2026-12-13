@@ -160,12 +160,13 @@ public struct SQLRenderer: Sendable {
     try inline { try sql(for: statement, $0) }
   }
 
-  /// Throws `SQLRenderError` on NaN, and when the query needs more placeholders than
-  /// `maximumParameterCount`.
+  /// Throws `SQLRenderError` on NaN, on a negative `LIMIT` or offset, and when the query needs more
+  /// placeholders than `maximumParameterCount`.
   public func render(_ query: Query) throws -> SQLStatement {
     try parameterized { try sql(for: query, $0) }
   }
 
+  /// Throws `SQLRenderError` as `render(_:)` does, apart from the placeholder limit.
   public func renderInline(_ query: Query) throws -> String {
     try inline { try sql(for: query, $0) }
   }
@@ -292,6 +293,7 @@ public struct SQLRenderer: Sendable {
 
     sql += try self.sql(where: query.whereClause, values)
     sql += try self.sql(orderBy: query.orderings, values)
+    sql += try self.sql(limit: query.limit, values)
 
     return sql
   }
@@ -309,6 +311,21 @@ public struct SQLRenderer: Sendable {
       try "\(sql(for: ordering.node, values)) \(ordering.direction.sqlToken)"
     }
     return " ORDER BY \(terms.joined(separator: ", "))"
+  }
+
+  /// ` LIMIT` and any `OFFSET`, or nothing when there is no limit. SQLite reads a negative limit as
+  /// no limit and a negative offset as 0, so both throw instead.
+  private func sql(limit: LimitClause?, _ values: Values) throws -> String {
+    guard let limit else { return "" }
+    guard limit.count >= 0 else {
+      throw SQLRenderError.negativeRowCount(clause: "LIMIT", count: limit.count)
+    }
+    let count = try sql(for: .integer(limit.count), values)
+    guard let offset = limit.offset else { return " LIMIT \(count)" }
+    guard offset >= 0 else {
+      throw SQLRenderError.negativeRowCount(clause: "OFFSET", count: offset)
+    }
+    return try " LIMIT \(count) OFFSET \(sql(for: .integer(offset), values))"
   }
 
   /// The `column = value` list of `SET` or `DO UPDATE SET`.

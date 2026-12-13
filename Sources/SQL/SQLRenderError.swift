@@ -21,6 +21,10 @@ public enum SQLRenderError: Error, Equatable, Sendable, CustomStringConvertible 
   case readsAnotherTable(clause: String, table: String, column: String, reference: String)
   /// A `Double` value was NaN, which SQLite would store as `NULL`.
   case notANumber
+  /// A `LIMIT` or its offset was negative, such as from a page number that started at 0. SQLite
+  /// would read a negative limit as no limit, and a negative offset as 0. `clause` is `LIMIT` or
+  /// `OFFSET`.
+  case negativeRowCount(clause: String, count: Int)
   /// `ADD COLUMN` named a `UNIQUE` column, which SQLite can't add to an existing table.
   case uniqueColumnAdded(column: String)
   /// The statement needs more `?` placeholders than `SQLRenderer.maximumParameterCount`, such as
@@ -43,6 +47,8 @@ public enum SQLRenderError: Error, Equatable, Sendable, CustomStringConvertible 
       "\(clause) on '\(table)' sets '\(column)' from '\(reference)', a column of another table or alias"
     case .notANumber:
       "SQLite can't store NaN: it would become NULL"
+    case .negativeRowCount(let clause, let count):
+      "\(clause) can't be negative: \(count)"
     case .uniqueColumnAdded(let column):
       "SQLite cannot add a UNIQUE column: '\(column)'"
     case .tooManyParameters(let count, let limit):

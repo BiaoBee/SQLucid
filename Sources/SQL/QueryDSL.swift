@@ -102,6 +102,17 @@ public struct ORDER_BY: Sendable {
   }
 }
 
+/// Returns at most this many rows, after skipping `offset` of them: `LIMIT(20, offset: 40)`. Use it
+/// with `ORDER_BY`, since SQL doesn't promise which rows come first without one. Rendering throws
+/// `SQLRenderError.negativeRowCount` if either is negative.
+public struct LIMIT: Sendable {
+  let clause: LimitClause
+
+  public init(_ count: Int, offset: Int? = nil) {
+    self.clause = LimitClause(count: count, offset: offset)
+  }
+}
+
 /// Conditions joined with `OR`, inside a `WHERE`, `JOIN` or another group. If every line is
 /// skipped by an `if` or `for`, the group is `FALSE`, as SQLite treats an empty `IN ()`: no
 /// alternative matches.
@@ -414,9 +425,9 @@ public enum OrderingBuilder {
 }
 
 /// Collects the clauses of `Query { … }` and checks their order: `SELECT`, `FROM`, any number of
-/// `JOIN` and `LEFT_JOIN`, then an optional `WHERE` and an optional `ORDER_BY`. Each state type
-/// marks how far a query has got, and a clause in the wrong place picks an unavailable overload
-/// that says where it goes.
+/// `JOIN` and `LEFT_JOIN`, then an optional `WHERE`, `ORDER_BY` and `LIMIT`. Each state type marks
+/// how far a query has got, and a clause in the wrong place picks an unavailable overload that
+/// says where it goes.
 @resultBuilder
 public enum QueryBuilder {
   /// A query with its `SELECT`, waiting for `FROM`.
@@ -436,6 +447,11 @@ public enum QueryBuilder {
 
   /// A query with its `ORDER_BY`.
   public struct Ordered: Sendable {
+    let query: Query
+  }
+
+  /// A query with its `LIMIT`.
+  public struct Limited: Sendable {
     let query: Query
   }
 
@@ -469,6 +485,18 @@ public enum QueryBuilder {
     Ordered(query: accumulated.query.ordered(by: next.orderings))
   }
 
+  public static func buildPartialBlock(accumulated: Joined, next: LIMIT) -> Limited {
+    Limited(query: accumulated.query.limited(to: next.clause))
+  }
+
+  public static func buildPartialBlock(accumulated: Filtered, next: LIMIT) -> Limited {
+    Limited(query: accumulated.query.limited(to: next.clause))
+  }
+
+  public static func buildPartialBlock(accumulated: Ordered, next: LIMIT) -> Limited {
+    Limited(query: accumulated.query.limited(to: next.clause))
+  }
+
   public static func buildFinalResult(_ component: Joined) -> Query {
     component.query
   }
@@ -478,6 +506,10 @@ public enum QueryBuilder {
   }
 
   public static func buildFinalResult(_ component: Ordered) -> Query {
+    component.query
+  }
+
+  public static func buildFinalResult(_ component: Limited) -> Query {
     component.query
   }
 
@@ -512,16 +544,23 @@ public enum QueryBuilder {
   }
 
   @available(
-    *, unavailable, message: "WHERE comes after FROM and any JOIN, before ORDER_BY, and only once"
+    *, unavailable,
+    message: "WHERE comes after FROM and any JOIN, before ORDER_BY and LIMIT, and only once"
   )
   public static func buildPartialBlock<State>(accumulated: State, next: WHERE) -> State {
     fatalError()
   }
 
   @available(
-    *, unavailable, message: "ORDER_BY comes after FROM, any JOIN and WHERE, and only once"
+    *, unavailable,
+    message: "ORDER_BY comes after FROM, any JOIN and WHERE, before LIMIT, and only once"
   )
   public static func buildPartialBlock<State>(accumulated: State, next: ORDER_BY) -> State {
+    fatalError()
+  }
+
+  @available(*, unavailable, message: "LIMIT comes last, after FROM, and only once")
+  public static func buildPartialBlock<State>(accumulated: State, next: LIMIT) -> State {
     fatalError()
   }
 

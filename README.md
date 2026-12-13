@@ -23,7 +23,7 @@ The repository currently includes:
 - Swift type to SQL type mapping through `SQLRepresentable`
 - Macro-driven schema generation with `@Schema` and `@Column`, with typed columns as `Column<T>`
 - Typed expressions, `SQLExpression<Value>`, for conditions and SQL function calls
-- Queries written like SQL: `Query { SELECT … FROM … JOIN … WHERE … ORDER_BY … }`
+- Queries written like SQL: `Query { SELECT … FROM … JOIN … WHERE … ORDER_BY … LIMIT … }`
 - Typed writes: `User.insert { .id(1) }`, `User.update(where:) { … }`, `User.delete(where:)` and upserts
 - SQLite rendering for:
   - `SELECT`
@@ -192,7 +192,7 @@ statement.arguments
 SELECT "users"."id", "users"."name" FROM "users" WHERE (("users"."active" = TRUE) AND ("users"."name" LIKE '%Swift%'))
 ```
 
-The clauses come in SQL's order: `SELECT`, `FROM`, any number of `JOIN` and `LEFT_JOIN`, then an optional `WHERE` and an optional `ORDER_BY`. Anything else is a compile error that says where the clause goes, such as `JOIN comes after FROM and before WHERE`. `SELECT(*)` selects every column, and `SELECT { COUNT(*) }` counts rows.
+The clauses come in SQL's order: `SELECT`, `FROM`, any number of `JOIN` and `LEFT_JOIN`, then an optional `WHERE`, `ORDER_BY` and `LIMIT`. Anything else is a compile error that says where the clause goes, such as `JOIN comes after FROM and before WHERE`. `SELECT(*)` selects every column, and `SELECT { COUNT(*) }` counts rows.
 
 ### Conditions
 
@@ -268,6 +268,30 @@ ORDER_BY {
   User.age.ascending()
 }
 ```
+
+### Limiting
+
+`LIMIT(20)` returns at most 20 rows, and `LIMIT(20, offset: 40)` skips 40 rows first:
+
+```swift
+func users(page: Int) -> Query {
+  Query {
+    SELECT(*)
+    FROM(User.self)
+    ORDER_BY { User.id.ascending() }
+    LIMIT(20, offset: page * 20)
+  }
+}
+
+let statement = try SQLRenderer().render(users(page: 2))
+// statement.sql:
+// SELECT * FROM "users" ORDER BY "users"."id" ASC LIMIT ? OFFSET ?
+// statement.arguments: [.integer(20), .integer(40)]
+```
+
+Sort by something unique, such as the primary key, as the last `ORDER_BY` line. Otherwise SQL doesn't promise the same order each time, and a row can appear on two pages or none.
+
+A negative limit or offset makes `render` throw `SQLRenderError.negativeRowCount`. SQLite would read a negative limit as no limit, and return every row.
 
 ### Joins and aliases
 
@@ -519,7 +543,7 @@ Queries, inserts, updates and deletes render as an `SQLStatement`. Prepare its `
 
 SQLite allows at most 32,766 values in one statement by default, so `render` throws `SQLRenderError.tooManyParameters` on more, such as a multi-row insert of thousands of rows. `SQLRenderer(maximumParameterCount:)` sets another limit. DDL takes no placeholders in SQLite, so `renderCreateTable` and `render` of a `DDLStatement` return a `String`, with defaults written in.
 
-Rendering throws `SQLRenderError` when a statement's values make it invalid, such as NaN or a block whose lines were all skipped: see [Update](#update). `renderDropTable`, `renderDropIndex`, `renderCreateIndex` and `render` of an `insertDefaultValues()` statement can't fail, so they don't throw. A statement only the internal API or a hand-written schema can get wrong, such as a `CREATE TABLE` with no columns, still stops the app.
+Rendering throws `SQLRenderError` when a statement's values make it invalid, such as NaN, a negative `LIMIT` or a block whose lines were all skipped: see [Update](#update). `renderDropTable`, `renderDropIndex`, `renderCreateIndex` and `render` of an `insertDefaultValues()` statement can't fail, so they don't throw. A statement only the internal API or a hand-written schema can get wrong, such as a `CREATE TABLE` with no columns, still stops the app.
 
 The current renderer is SQLite-focused:
 
@@ -549,7 +573,7 @@ This is still an intentionally narrow DSL. Some notable gaps today:
 
 - no execution layer or database adapter
 - no migrations or schema diffing
-- no `LIMIT`, `GROUP BY`, or `HAVING` yet
+- no `GROUP BY` or `HAVING` yet
 - no subqueries or `CASE` expressions yet
 - no dialect abstraction beyond the current SQLite renderer
 
@@ -559,7 +583,7 @@ Natural next steps for the project are:
 
 - richer `@Column` options such as `autoIncrement` or foreign keys
 - migration and schema diff support
-- broader query support such as pagination and grouping
+- broader query support such as grouping
 - renderer abstraction for additional SQL dialects
 
 ## License

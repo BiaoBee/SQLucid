@@ -36,6 +36,12 @@ func valid() throws {
       if Bool.random() { User.name.lower().descending() }
       Post.as("p").id.descending()
     }
+    LIMIT(20, offset: 40)
+  }
+  _ = Query {
+    SELECT(*)
+    FROM(User.self)
+    LIMIT(1)
   }
   _ = name == "x"
   _ = name.upper() == name.lower()

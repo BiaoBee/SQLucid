@@ -76,6 +76,12 @@ extension SQLOperand {
   }
 }
 
+/// The most rows a query returns, and how many it skips first. Rendering checks the values.
+struct LimitClause: Sendable {
+  let count: Int
+  let offset: Int?
+}
+
 /// A `SELECT` query, written like SQL with `Query { SELECT … FROM … WHERE … }`. Render it with
 /// `SQLRenderer.render(_:)`.
 public struct Query: Sendable {
@@ -86,6 +92,7 @@ public struct Query: Sendable {
   var joins: [JoinClause] = []
   var whereClause: Expression?
   var orderings: [SQLOrdering] = []
+  var limit: LimitClause?
 
   init(from: TableSource, selectedItems: [Expression] = []) {
     self.from = from
@@ -125,6 +132,12 @@ public struct Query: Sendable {
   func ordered(by orderings: [SQLOrdering]) -> Query {
     var query = self
     query.orderings = orderings
+    return query
+  }
+
+  func limited(to limit: LimitClause) -> Query {
+    var query = self
+    query.limit = limit
     return query
   }
 }

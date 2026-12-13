@@ -336,4 +336,56 @@ struct QueryDSLTests {
       try renderer.renderInline(query(byName: false, newestFirst: false, columns: [User.name]))
         == #"SELECT * FROM "users" ORDER BY "users"."email" ASC, "users"."name" DESC"#)
   }
+
+  @Test("LIMIT comes after ORDER_BY, WHERE, a JOIN or FROM, with an optional offset")
+  func testLimit() throws {
+    #expect(
+      try renderer.renderInline(
+        Query {
+          SELECT(*)
+          FROM(User.self)
+          WHERE { User.active }
+          ORDER_BY { User.id.ascending() }
+          LIMIT(20, offset: 40)
+        })
+        == #"SELECT * FROM "users" WHERE "users"."active" ORDER BY "users"."id" ASC LIMIT 20 OFFSET 40"#
+    )
+    #expect(
+      try renderer.renderInline(
+        Query {
+          SELECT(*)
+          FROM(User.self)
+          WHERE { User.active }
+          LIMIT(1)
+        }) == #"SELECT * FROM "users" WHERE "users"."active" LIMIT 1"#)
+    #expect(
+      try renderer.renderInline(
+        Query {
+          SELECT(*)
+          FROM(User.self)
+          JOIN(Post.self) { User.id == Post.userId }
+          LIMIT(0, offset: 0)
+        })
+        == #"SELECT * FROM "users" INNER JOIN "posts" ON ("users"."id" = "posts"."user_id") LIMIT 0 OFFSET 0"#
+    )
+  }
+
+  @Test("A negative limit or offset throws, bound and inline")
+  func testNegativeLimit() {
+    func query(_ count: Int, offset: Int?) -> Query {
+      Query {
+        SELECT(*)
+        FROM(User.self)
+        LIMIT(count, offset: offset)
+      }
+    }
+
+    let limit = SQLRenderError.negativeRowCount(clause: "LIMIT", count: -1)
+    let offset = SQLRenderError.negativeRowCount(clause: "OFFSET", count: -20)
+    #expect(throws: limit) { try renderer.render(query(-1, offset: nil)) }
+    #expect(throws: limit) { try renderer.renderInline(query(-1, offset: 0)) }
+    #expect(throws: offset) { try renderer.render(query(20, offset: -20)) }
+    #expect(throws: offset) { try renderer.renderInline(query(20, offset: -20)) }
+    #expect(offset.description == "OFFSET can't be negative: -20")
+  }
 }
