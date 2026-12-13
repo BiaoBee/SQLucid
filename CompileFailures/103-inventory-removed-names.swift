@@ -1,4 +1,4 @@
-// The declarations the design's inventory removes are gone. Each line ending in `// error` must
+// The declarations removed from the public API are gone. Each line ending in `// error` must
 // report an error on that line.
 // expected-error: cannot find 'SelectBuilder' in scope
 

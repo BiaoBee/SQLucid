@@ -1,4 +1,4 @@
-// The declarations the design's inventory makes internal can't be reached from outside the
+// The declarations that are internal to the library can't be reached from outside the
 // module. Each line ending in `// error` must report an error on that line.
 // expected-error: is inaccessible due to 'internal' protection level
 

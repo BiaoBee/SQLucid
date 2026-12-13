@@ -25,7 +25,7 @@ struct QueryDSLTests {
 
   private let renderer = SQLRenderer()
 
-  @Test("The design's target query renders every clause in order")
+  @Test("A query with joins and conditions renders every clause in order")
   func testTargetQuery() throws {
     let post = Post.as("p")
     let search: String? = "A%"

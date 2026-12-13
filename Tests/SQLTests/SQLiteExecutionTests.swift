@@ -472,8 +472,8 @@
     }
 
     // A typed insert can't send NULL to a NOT NULL column, and neither can `set(nil)`. A condition
-    // on an optional column still can, when stored with `set`: see the design's nullability
-    // section. These pin how SQLite then behaves, through the internal untyped initializer.
+    // on an optional column still can, when stored with `set`. These pin how
+    // SQLite then behaves, through the internal untyped initializer.
 
     @Test("A rejected NULL leaves an open transaction usable")
     func testRejectedNullInTransaction() throws {
