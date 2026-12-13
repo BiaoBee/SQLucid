@@ -180,6 +180,179 @@ public func >= <L: SQLOperand, R: SQLOperand>(
   compare(lhs, .greaterThanOrEqual, rhs)
 }
 
+// MARK: - Arithmetic
+//
+// Both sides have the same numeric type, as in Swift, and the result is optional when either side
+// is. `asDouble()` converts an `Int` operand to mix it with a `Double` one. `/` and `%` are always
+// optional, because SQLite returns `NULL` when the divisor is 0.
+//
+// SQLite turns an integer result that doesn't fit in 64 bits into a `REAL`, without an error.
+
+private func arithmetic<Result>(
+  _ lhs: Expression, _ op: ArithmeticOperator, _ rhs: Expression
+) -> SQLExpression<Result> {
+  SQLExpression(.arithmetic(op, lhs, rhs))
+}
+
+private func literal<T: SQLRepresentable>(_ value: T) -> Expression {
+  .literal(T.sqlValue(value))
+}
+
+public func + <L: SQLOperand>(
+  lhs: L, rhs: L.Value.SQLNonOptional
+) -> SQLExpression<L.Value> where L.Value: SQLNumeric {
+  arithmetic(lhs.node, .add, literal(rhs))
+}
+
+public func + <R: SQLOperand>(
+  lhs: R.Value.SQLNonOptional, rhs: R
+) -> SQLExpression<R.Value> where R.Value: SQLNumeric {
+  arithmetic(literal(lhs), .add, rhs.node)
+}
+
+public func + <L: SQLOperand, R: SQLOperand>(
+  lhs: L, rhs: R
+) -> SQLExpression<L.Value> where L.Value: SQLNumeric, R.Value == L.Value {
+  arithmetic(lhs.node, .add, rhs.node)
+}
+
+public func + <L: SQLOperand, R: SQLOperand>(
+  lhs: L, rhs: R
+) -> SQLExpression<L.Value> where L.Value: SQLNumeric, L.Value == R.Value? {
+  arithmetic(lhs.node, .add, rhs.node)
+}
+
+public func + <L: SQLOperand, R: SQLOperand>(
+  lhs: L, rhs: R
+) -> SQLExpression<R.Value> where R.Value: SQLNumeric, R.Value == L.Value? {
+  arithmetic(lhs.node, .add, rhs.node)
+}
+
+public func - <L: SQLOperand>(
+  lhs: L, rhs: L.Value.SQLNonOptional
+) -> SQLExpression<L.Value> where L.Value: SQLNumeric {
+  arithmetic(lhs.node, .subtract, literal(rhs))
+}
+
+public func - <R: SQLOperand>(
+  lhs: R.Value.SQLNonOptional, rhs: R
+) -> SQLExpression<R.Value> where R.Value: SQLNumeric {
+  arithmetic(literal(lhs), .subtract, rhs.node)
+}
+
+public func - <L: SQLOperand, R: SQLOperand>(
+  lhs: L, rhs: R
+) -> SQLExpression<L.Value> where L.Value: SQLNumeric, R.Value == L.Value {
+  arithmetic(lhs.node, .subtract, rhs.node)
+}
+
+public func - <L: SQLOperand, R: SQLOperand>(
+  lhs: L, rhs: R
+) -> SQLExpression<L.Value> where L.Value: SQLNumeric, L.Value == R.Value? {
+  arithmetic(lhs.node, .subtract, rhs.node)
+}
+
+public func - <L: SQLOperand, R: SQLOperand>(
+  lhs: L, rhs: R
+) -> SQLExpression<R.Value> where R.Value: SQLNumeric, R.Value == L.Value? {
+  arithmetic(lhs.node, .subtract, rhs.node)
+}
+
+public func * <L: SQLOperand>(
+  lhs: L, rhs: L.Value.SQLNonOptional
+) -> SQLExpression<L.Value> where L.Value: SQLNumeric {
+  arithmetic(lhs.node, .multiply, literal(rhs))
+}
+
+public func * <R: SQLOperand>(
+  lhs: R.Value.SQLNonOptional, rhs: R
+) -> SQLExpression<R.Value> where R.Value: SQLNumeric {
+  arithmetic(literal(lhs), .multiply, rhs.node)
+}
+
+public func * <L: SQLOperand, R: SQLOperand>(
+  lhs: L, rhs: R
+) -> SQLExpression<L.Value> where L.Value: SQLNumeric, R.Value == L.Value {
+  arithmetic(lhs.node, .multiply, rhs.node)
+}
+
+public func * <L: SQLOperand, R: SQLOperand>(
+  lhs: L, rhs: R
+) -> SQLExpression<L.Value> where L.Value: SQLNumeric, L.Value == R.Value? {
+  arithmetic(lhs.node, .multiply, rhs.node)
+}
+
+public func * <L: SQLOperand, R: SQLOperand>(
+  lhs: L, rhs: R
+) -> SQLExpression<R.Value> where R.Value: SQLNumeric, R.Value == L.Value? {
+  arithmetic(lhs.node, .multiply, rhs.node)
+}
+
+/// `NULL` when the divisor is 0. Dividing integers drops the remainder, as in Swift: use
+/// `asDouble()` to keep it.
+public func / <L: SQLOperand>(
+  lhs: L, rhs: L.Value.SQLNonOptional
+) -> SQLExpression<L.Value.SQLNonOptional?> where L.Value: SQLNumeric {
+  arithmetic(lhs.node, .divide, literal(rhs))
+}
+
+/// `NULL` when the divisor is 0. Dividing integers drops the remainder, as in Swift: use
+/// `asDouble()` to keep it.
+public func / <R: SQLOperand>(
+  lhs: R.Value.SQLNonOptional, rhs: R
+) -> SQLExpression<R.Value.SQLNonOptional?> where R.Value: SQLNumeric {
+  arithmetic(literal(lhs), .divide, rhs.node)
+}
+
+/// `NULL` when the divisor is 0. Dividing integers drops the remainder, as in Swift: use
+/// `asDouble()` to keep it.
+public func / <L: SQLOperand, R: SQLOperand>(
+  lhs: L, rhs: R
+) -> SQLExpression<L.Value.SQLNonOptional?>
+where L.Value: SQLNumeric, L.Value.SQLNonOptional == R.Value.SQLNonOptional {
+  arithmetic(lhs.node, .divide, rhs.node)
+}
+
+/// The remainder of dividing integers, with the sign of the left side, as in Swift. `NULL` when
+/// the divisor is 0.
+public func % <L: SQLOperand>(
+  lhs: L, rhs: Int
+) -> SQLExpression<Int?> where L.Value.SQLNonOptional == Int {
+  arithmetic(lhs.node, .remainder, literal(rhs))
+}
+
+/// The remainder of dividing integers, with the sign of the left side, as in Swift. `NULL` when
+/// the divisor is 0.
+public func % <R: SQLOperand>(
+  lhs: Int, rhs: R
+) -> SQLExpression<Int?> where R.Value.SQLNonOptional == Int {
+  arithmetic(literal(lhs), .remainder, rhs.node)
+}
+
+/// The remainder of dividing integers, with the sign of the left side, as in Swift. `NULL` when
+/// the divisor is 0.
+public func % <L: SQLOperand, R: SQLOperand>(
+  lhs: L, rhs: R
+) -> SQLExpression<Int?> where L.Value.SQLNonOptional == Int, R.Value.SQLNonOptional == Int {
+  arithmetic(lhs.node, .remainder, rhs.node)
+}
+
+extension SQLOperand where Value == Int {
+  /// The integer as a `Double`, `CAST(… AS REAL)`, to calculate with `Double` operands or to divide
+  /// without dropping the remainder.
+  public func asDouble() -> SQLExpression<Double> {
+    SQLExpression(.castToReal(node))
+  }
+}
+
+extension SQLOperand where Value == Int? {
+  /// The integer as a `Double`, `CAST(… AS REAL)`, to calculate with `Double` operands or to divide
+  /// without dropping the remainder.
+  public func asDouble() -> SQLExpression<Double?> {
+    SQLExpression(.castToReal(node))
+  }
+}
+
 // MARK: - Boolean composition
 
 public prefix func ! <E: SQLOperand>(expression: E) -> SQLExpression<Bool> where E.Value == Bool {

@@ -87,6 +87,16 @@ struct ReadmeTests {
     )
   }
 
+  @Test("Arithmetic")
+  func testArithmetic() throws {
+    #expect(
+      try renderer.renderInline(User.update(where: User.id == 1) { old in .age(old.age + 1) })
+        == #"UPDATE "users" SET "age" = ("users"."age" + 1) WHERE ("users"."id" = 1)"#)
+    #expect(
+      try renderer.renderInline(User.age.asDouble() / 2)
+        == #"(CAST("users"."age" AS REAL) / 2.0)"#)
+  }
+
   @Test("Distinct rows")
   func testSelectDistinct() throws {
     let query = Query {

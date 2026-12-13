@@ -59,6 +59,14 @@ enum PatternMatchOperator: Sendable, Equatable {
   }
 }
 
+enum ArithmeticOperator: String, Sendable {
+  case add = "+"
+  case subtract = "-"
+  case multiply = "*"
+  case divide = "/"
+  case remainder = "%"
+}
+
 enum MembershipOperator: Sendable, Equatable {
   case inList
   case notInList
@@ -105,6 +113,9 @@ indirect enum Expression: Sendable, Equatable {
   case excludedColumn(ColumnReference)
   case literal(SQLValue)
   case functionCall(SQLFunctionCall)
+  case arithmetic(ArithmeticOperator, Expression, Expression)
+  /// `CAST(… AS REAL)`.
+  case castToReal(Expression)
   case comparison(ComparisonOperator, Expression, Expression)
   case patternMatch(PatternMatchOperator, Expression, Expression)
   case membership(MembershipOperator, Expression, [Expression])

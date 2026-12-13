@@ -153,9 +153,28 @@ Supported expression building currently includes:
 - `IN` / `NOT IN`
 - `BETWEEN`
 - `LIKE` / `NOT LIKE`
+- arithmetic with `+`, `-`, `*`, `/` and `%`: see [Arithmetic](#arithmetic)
 - common SQL function calls such as `LOWER`, `UPPER`, `LENGTH`, `ABS`, `COALESCE`, `COUNT`, `SUM`, `AVG`, `MIN`, and `MAX`, plus `COUNT(*)`
 
 Expressions carry their SQL result type as `SQLExpression<Value>`, so `User.name.upper() == 5` and `WHERE { User.name }` are compile errors. A result that can be `NULL` is optional: `User.age.sum()` is a `SQLExpression<Int?>`, because `SUM` of no rows is `NULL`, and `User.age.sum().coalesce(with: 0)` is a `SQLExpression<Int>`.
+
+### Arithmetic
+
+`+`, `-`, `*`, `/` and `%` work on numeric columns, expressions and values, so an update can count up in one statement:
+
+```swift
+User.update(where: User.id == 1) { old in
+  .age(old.age + 1)
+}
+// UPDATE "users" SET "age" = ("users"."age" + ?) WHERE ("users"."id" = ?)
+```
+
+- A result is optional when either side is. `/` and `%` are always optional, because SQLite returns `NULL` when the divisor is 0. To store one in a `NOT NULL` column, give it a fallback: `(old.score / 2).coalesce(with: 0)`
+- `Int / Int` drops the remainder, as in Swift. `User.age.asDouble() / 2` keeps it
+- `Int` and `Double` don't mix, as in Swift. Convert the `Int` side with `asDouble()`, which renders `CAST(… AS REAL)`: `price * quantity.asDouble()`
+- An integer result too large for 64 bits becomes a `REAL` in SQLite, without an error, even in an `INTEGER` column
+
+Keep each expression short. A type mistake in one with five or more terms can make the compiler give up instead of reporting it.
 
 ## Building Queries
 
@@ -606,7 +625,7 @@ What the library can write today, against SQLite's syntax:
 | Other clauses | `WHERE`, `GROUP BY`, `HAVING`, `ORDER BY` with `ASC` or `DESC`, `LIMIT` with `OFFSET` | `NULLS FIRST` and `NULLS LAST`, `COLLATE`, `WINDOW` |
 | Combined queries | | `UNION`, `INTERSECT`, `EXCEPT`, `WITH` |
 | Conditions | `=`, `<>`, `<`, `<=`, `>`, `>=`, `IS`, `IS NOT`, `IS NULL`, `IS NOT NULL`, `IN`, `BETWEEN` and `LIKE` with their `NOT` forms, `AND`, `OR`, `NOT` | `IN (SELECT …)`, `EXISTS`, `GLOB`, `REGEXP`, `MATCH`, `LIKE … ESCAPE` |
-| Expressions | `LOWER`, `UPPER`, `LENGTH`, `ABS`, `COALESCE`, `COUNT`, `COUNT(*)`, `SUM`, `AVG`, `MIN`, `MAX` | arithmetic, text joining with `\|\|`, `CASE`, `CAST`, `COUNT(DISTINCT …)`, window functions, date and JSON functions |
+| Expressions | `LOWER`, `UPPER`, `LENGTH`, `ABS`, `COALESCE`, `COUNT`, `COUNT(*)`, `SUM`, `AVG`, `MIN`, `MAX`, `+`, `-`, `*`, `/`, `%`, `CAST` of an integer to `REAL` | unary minus, bitwise operators, text joining with `\|\|`, `CASE`, other `CAST`s, `COUNT(DISTINCT …)`, window functions, date and JSON functions |
 | `INSERT` | one or many rows, `DEFAULT VALUES`, `OR REPLACE`, `OR IGNORE`, `ON CONFLICT` with `DO NOTHING` or `DO UPDATE SET` | `INSERT … SELECT`, `OR ABORT`, `OR FAIL`, `OR ROLLBACK`, `WHERE` in an upsert, `RETURNING` |
 | `UPDATE` | `SET` from values and the old row, `WHERE`, every `OR` mode | `UPDATE … FROM`, `RETURNING` |
 | `DELETE` | `WHERE` | `RETURNING` |

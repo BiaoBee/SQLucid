@@ -8,6 +8,7 @@ func becomesInternal(insert: InsertStatement<User>, query: Query) {
   _ = SQL.Expression.self  // error
   _ = ColumnReference.self  // error
   _ = ComparisonOperator.self  // error
+  _ = ArithmeticOperator.self  // error
   _ = PatternMatchOperator.self  // error
   _ = MembershipOperator.self  // error
   _ = SQLFunctionName.self  // error

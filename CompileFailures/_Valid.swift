@@ -81,6 +81,14 @@ func valid() throws {
   _ = age.isIn([id])
   _ = !active || active
   _ = name.coalesce(with: name.upper()).coalesce(with: "x")
+  let sum: SQLExpression<Int> = 1 + age * id - 2
+  let optionalSums: [SQLExpression<Int?>] = [parentId + 1, age + parentId, parentId - age]
+  let quotients: [SQLExpression<Int?>] = [age / 2, 100 / age, age / id, parentId % age, 7 % age]
+  let price: SQLExpression<Double> = score * age.asDouble() + 0.5
+  let ratio: SQLExpression<Double?> = parentId.asDouble() / COUNT(*).asDouble()
+  _ = (sum, optionalSums, quotients, price, ratio)
+  _ = User.update { old in .id(old.id + 1) }
+  _ = User.update { old in .id((old.id / 2).coalesce(with: 0)) }
   _ = User.delete(where: User.id < 1)
   _ = User.delete()
   let maybe: String? = nil

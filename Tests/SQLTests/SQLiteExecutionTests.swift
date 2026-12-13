@@ -1248,6 +1248,55 @@
       #expect(try database.run(renderer.render(everything)).count == 5)
     }
 
+    @Test("Arithmetic calculates as its types say, and dividing by 0 is NULL")
+    func testArithmetic() throws {
+      let database = try makeDatabaseWithSamples()
+
+      // Sample 3: n is 6, m is 5, x is 5.5 and delta is 3. Bound and inline agree.
+      func value(_ item: some Selectable, id: Int = 3) throws -> String? {
+        let query = Query {
+          SELECT { item }
+          FROM(Sample.self)
+          WHERE { Sample.id == id }
+        }
+        let bound = try database.run(renderer.render(query))
+        #expect(try database.run(renderer.renderInline(query)) == bound)
+        return try #require(bound.first)[0]
+      }
+
+      #expect(try value(Sample.n + Sample.m * 2) == "16")
+      #expect(try value((Sample.n + Sample.m) * 2) == "22")
+      #expect(try value(10 - Sample.n - 1) == "3")
+      #expect(try value(Sample.n - -1) == "7")
+      #expect(try value(Sample.n / 4) == "1")
+      #expect(try value(Sample.n.asDouble() / 4) == "1.5")
+      #expect(try value(Sample.x * Sample.n.asDouble()) == "33.0")
+      #expect(try value(Sample.n % 4) == "2")
+      #expect(try value(-7 % Sample.delta) == "-1")
+      #expect(try value(Sample.n / 0) == nil)
+      #expect(try value(Sample.x / 0) == nil)
+      #expect(try value(Sample.n % 0) == nil)
+      #expect(try value(Sample.n + 1, id: 4) == nil)
+      // An integer too large for 64 bits becomes a REAL, as the README says.
+      // SQLite versions print different numbers of digits, so this checks the form.
+      #expect(try value(Sample.n + Int.max)?.hasPrefix("9.2233720368547") == true)
+    }
+
+    @Test("An update counts up, and an upsert adds to the stored value")
+    func testCounter() throws {
+      let database = try makeDatabaseWithUsers()
+
+      try database.run(
+        renderer.render(User.update(where: User.id == 1) { old in .age(old.age + 1) }))
+      #expect(try database.run("SELECT age FROM users ORDER BY id") == [["31"], ["17"]])
+
+      try database.run(
+        renderer.render(
+          User.insert { .id(2).email("b@example.com").age(5) }
+            .onConflictUpdate(columns: .id) { old, excluded in .age(old.age + excluded.age) }))
+      #expect(try database.run("SELECT age FROM users ORDER BY id") == [["31"], ["22"]])
+    }
+
     @Test("Hostile text and identifiers are stored as plain data")
     func testQuoting() throws {
       let database = try SQLiteDatabase()

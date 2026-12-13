@@ -365,6 +365,10 @@ public struct SQLRenderer: Sendable {
         }
       }
       return "\(call.name.sqlName)(\(arguments.joined(separator: ", ")))"
+    case .arithmetic(let op, let lhs, let rhs):
+      return try "(\(sub(lhs)) \(op.rawValue) \(sub(rhs)))"
+    case .castToReal(let operand):
+      return try "CAST(\(sub(operand)) AS REAL)"
     case .comparison(let op, let lhs, let rhs):
       return try "(\(sub(lhs)) \(op.sqlToken) \(sub(rhs)))"
     case .patternMatch(let op, let lhs, let rhs):

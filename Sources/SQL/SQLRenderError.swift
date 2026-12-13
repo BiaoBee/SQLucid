@@ -89,7 +89,8 @@ extension Expression {
       for case .expression(let argument) in call.arguments {
         try argument.forEachNode(visit)
       }
-    case .comparison(_, let lhs, let rhs), .patternMatch(_, let lhs, let rhs),
+    case .arithmetic(_, let lhs, let rhs), .comparison(_, let lhs, let rhs),
+      .patternMatch(_, let lhs, let rhs),
       .and(let lhs, let rhs), .or(let lhs, let rhs):
       try lhs.forEachNode(visit)
       try rhs.forEachNode(visit)
@@ -100,7 +101,8 @@ extension Expression {
       try operand.forEachNode(visit)
       try lower.forEachNode(visit)
       try upper.forEachNode(visit)
-    case .isNull(let operand), .isNotNull(let operand), .not(let operand):
+    case .isNull(let operand), .isNotNull(let operand), .not(let operand),
+      .castToReal(let operand):
       try operand.forEachNode(visit)
     }
   }
