@@ -1,5 +1,5 @@
 // A WHERE in a query without FROM.
-// expected-error: WHERE comes after FROM and any JOIN, before ORDER_BY and LIMIT, and only once
+// expected-error: WHERE comes right after FROM and any JOIN, and only once
 
 import SQL
 

@@ -43,6 +43,22 @@ func valid() throws {
     FROM(User.self)
     LIMIT(1)
   }
+  _ = Query {
+    SELECT {
+      User.active
+      COUNT(*)
+    }
+    FROM(User.self)
+    GROUP_BY {
+      User.active
+      User.name.lower()
+    }
+    HAVING {
+      COUNT(*) > 1
+      if Bool.random() { User.id.max() < 100 }
+    }
+    ORDER_BY { COUNT(*).descending() }
+  }
   _ = name == "x"
   _ = name.upper() == name.lower()
   _ = age.avg() > age

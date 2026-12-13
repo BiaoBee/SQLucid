@@ -267,12 +267,12 @@ public struct SQLRenderer: Sendable {
 
     let table = renderIdentifier(statement.table.name)
     let assignments = try sql(for: statement.assignments, values)
-    let condition = try sql(where: statement.whereClause, values)
+    let condition = try sql("WHERE", statement.whereClause, values)
     return "\(statement.mode.sqlPrefix) \(table) SET \(assignments)\(condition)"
   }
 
   private func sql(for statement: DeleteStatement, _ values: Values) throws -> String {
-    let condition = try sql(where: statement.whereClause, values)
+    let condition = try sql("WHERE", statement.whereClause, values)
     return "DELETE FROM \(renderIdentifier(statement.table.name))\(condition)"
   }
 
@@ -291,17 +291,22 @@ public struct SQLRenderer: Sendable {
       sql += try " \(join.kind.sqlToken) \(source) ON \(self.sql(for: join.on, values))"
     }
 
-    sql += try self.sql(where: query.whereClause, values)
+    sql += try self.sql("WHERE", query.whereClause, values)
+    if !query.groupings.isEmpty {
+      let groupings = try query.groupings.map { try self.sql(for: $0, values) }
+      sql += " GROUP BY \(groupings.joined(separator: ", "))"
+    }
+    sql += try self.sql("HAVING", query.havingClause, values)
     sql += try self.sql(orderBy: query.orderings, values)
     sql += try self.sql(limit: query.limit, values)
 
     return sql
   }
 
-  /// ` WHERE` and the condition, or nothing when there is none.
-  private func sql(where condition: Expression?, _ values: Values) throws -> String {
+  /// The keyword, ` WHERE` or ` HAVING`, and its condition, or nothing when there is none.
+  private func sql(_ keyword: String, _ condition: Expression?, _ values: Values) throws -> String {
     guard let condition else { return "" }
-    return try " WHERE \(sql(for: condition, values))"
+    return try " \(keyword) \(sql(for: condition, values))"
   }
 
   /// ` ORDER BY` and the orderings, or nothing when there are none.

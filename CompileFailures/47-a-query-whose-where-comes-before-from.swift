@@ -1,5 +1,5 @@
 // A query whose WHERE comes before FROM.
-// expected-error: WHERE comes after FROM and any JOIN
+// expected-error: WHERE comes right after FROM and any JOIN, and only once
 // expected-error-count: 1
 
 import SQL

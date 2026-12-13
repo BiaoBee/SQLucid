@@ -1,5 +1,5 @@
 // An ORDER_BY after LIMIT.
-// expected-error: ORDER_BY comes after FROM, any JOIN and WHERE, before LIMIT, and only once
+// expected-error: ORDER_BY comes after every clause but LIMIT, and only once
 // expected-error-count: 1
 
 import SQL

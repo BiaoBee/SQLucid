@@ -1142,6 +1142,74 @@
       #expect(try ids(0) == [])
     }
 
+    @Test("GROUP_BY makes a row per value, NULL included, and HAVING filters the groups")
+    func testGroupBy() throws {
+      let database = try makeDatabaseWithSamples()
+
+      func groups(atLeast minimum: Int?) throws -> [[String?]] {
+        try database.run(
+          renderer.render(
+            Query {
+              SELECT {
+                Sample.alt
+                COUNT(*)
+                Sample.n.sum()
+              }
+              FROM(Sample.self)
+              GROUP_BY { Sample.alt }
+              HAVING { if let minimum { COUNT(*) >= minimum } }
+              ORDER_BY { Sample.alt.ascending() }
+            }))
+      }
+
+      #expect(try groups(atLeast: nil) == [[nil, "1", nil], ["B", "4", "15"]])
+      #expect(try groups(atLeast: 2) == [["B", "4", "15"]])
+
+      // WHERE filters rows before grouping, the grouping binds a value, and HAVING reads a sum.
+      let byFallback = Query {
+        SELECT {
+          Sample.label.coalesce(with: "none")
+          COUNT(*)
+        }
+        FROM(Sample.self)
+        WHERE { Sample.id > 1 }
+        GROUP_BY { Sample.label.coalesce(with: "none") }
+        HAVING { Sample.id.sum() > 2 }
+        ORDER_BY {
+          COUNT(*).descending()
+          Sample.id.min().ascending()
+        }
+        LIMIT(2)
+      }
+      #expect(try database.run(renderer.render(byFallback)) == [["none", "2"], ["C", "1"]])
+    }
+
+    @Test("The README's grouping example counts posts, and keeps users without any")
+    func testReadmeGrouping() throws {
+      let database = try makeDatabaseWithUsers()
+      try database.run(renderer.renderCreateTable(Post.schema))
+      // swift-format-ignore
+      try database.run(
+        renderer.render(
+          Post.insert([1, 2]) { id in
+            .id(id)
+            .userId(1)
+            .title("t")
+          }))
+
+      let query = Query {
+        SELECT {
+          User.id
+          Post.id.count()
+        }
+        FROM(User.self)
+        LEFT_JOIN(Post.self) { User.id == Post.userId }
+        GROUP_BY { User.id }
+        ORDER_BY { Post.id.count().descending() }
+      }
+      #expect(try database.run(renderer.render(query)) == [["1", "2"], ["2", "0"]])
+    }
+
     @Test("Hostile text and identifiers are stored as plain data")
     func testQuoting() throws {
       let database = try SQLiteDatabase()

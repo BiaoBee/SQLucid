@@ -23,7 +23,7 @@ The repository currently includes:
 - Swift type to SQL type mapping through `SQLRepresentable`
 - Macro-driven schema generation with `@Schema` and `@Column`, with typed columns as `Column<T>`
 - Typed expressions, `SQLExpression<Value>`, for conditions and SQL function calls
-- Queries written like SQL: `Query { SELECT … FROM … JOIN … WHERE … ORDER_BY … LIMIT … }`
+- Queries written like SQL: `Query { SELECT … FROM … JOIN … WHERE … GROUP_BY … HAVING … ORDER_BY … LIMIT … }`
 - Typed writes: `User.insert { .id(1) }`, `User.update(where:) { … }`, `User.delete(where:)` and upserts
 - SQLite rendering for:
   - `SELECT`
@@ -192,7 +192,7 @@ statement.arguments
 SELECT "users"."id", "users"."name" FROM "users" WHERE (("users"."active" = TRUE) AND ("users"."name" LIKE '%Swift%'))
 ```
 
-The clauses come in SQL's order: `SELECT`, `FROM`, any number of `JOIN` and `LEFT_JOIN`, then an optional `WHERE`, `ORDER_BY` and `LIMIT`. Anything else is a compile error that says where the clause goes, such as `JOIN comes after FROM and before WHERE`. `SELECT(*)` selects every column, and `SELECT { COUNT(*) }` counts rows.
+The clauses come in SQL's order: `SELECT`, `FROM`, any number of `JOIN` and `LEFT_JOIN`, then an optional `WHERE`, `GROUP_BY`, `ORDER_BY` and `LIMIT`. A `HAVING` can follow `GROUP_BY`. Anything else is a compile error that says where the clause goes, such as `JOIN comes after FROM and before WHERE`. `SELECT(*)` selects every column, and `SELECT { COUNT(*) }` counts rows.
 
 ### Conditions
 
@@ -239,6 +239,36 @@ WHERE {
 ```
 
 A whole clause can't be made conditional: `if flag { WHERE { … } }` doesn't compile, and the compiler says a result builder can't contain control flow there. Put the `if` inside the `WHERE`. `SELECT` blocks don't accept `if`, `switch` or `for`, so a query always returns the same columns.
+
+### Grouping
+
+`GROUP_BY` makes one row of all the rows that have the same values for its lines, and functions such as `COUNT(*)`, `count()` and `sum()` work on each group. `HAVING` then filters the groups, as `WHERE` filters rows before they are grouped. The number of posts of each active user with fewer than 10:
+
+```swift
+Query {
+  SELECT {
+    User.name
+    Post.id.count()
+  }
+  FROM(User.self)
+  LEFT_JOIN(Post.self) { User.id == Post.userId }
+  WHERE { User.active == true }
+  GROUP_BY {
+    User.id
+    User.name
+  }
+  HAVING { Post.id.count() < 10 }
+  ORDER_BY { Post.id.count().descending() }
+}
+```
+
+```sql
+SELECT "users"."name", COUNT("posts"."id") FROM "users" LEFT JOIN "posts" ON ("users"."id" = "posts"."user_id") WHERE ("users"."active" = TRUE) GROUP BY "users"."id", "users"."name" HAVING (COUNT("posts"."id") < 10) ORDER BY COUNT("posts"."id") DESC
+```
+
+`HAVING` lines work as `WHERE` lines do, with `if`, `if let`, `switch`, `for`, `OR { }` and `NOT { }`. `GROUP_BY` lines can't use control flow, since skipping one would change what each row stands for. `HAVING` without `GROUP_BY` is a compile error, because SQLite before 3.39 rejects it.
+
+Two mistakes compile, because the types don't track which expressions are aggregates. An aggregate in `WHERE` or `GROUP_BY` fails when SQLite prepares the statement. A selected column that isn't in `GROUP_BY` runs, but SQLite takes its value from any row of the group.
 
 ### Sorting
 
@@ -573,7 +603,7 @@ This is still an intentionally narrow DSL. Some notable gaps today:
 
 - no execution layer or database adapter
 - no migrations or schema diffing
-- no `GROUP BY` or `HAVING` yet
+- no `DISTINCT` or `RETURNING` yet
 - no subqueries or `CASE` expressions yet
 - no dialect abstraction beyond the current SQLite renderer
 
@@ -583,7 +613,7 @@ Natural next steps for the project are:
 
 - richer `@Column` options such as `autoIncrement` or foreign keys
 - migration and schema diff support
-- broader query support such as grouping
+- broader query support such as `DISTINCT` and `RETURNING`
 - renderer abstraction for additional SQL dialects
 
 ## License

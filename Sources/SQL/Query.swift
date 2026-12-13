@@ -91,6 +91,8 @@ public struct Query: Sendable {
   var selectedItems: [Expression] = []
   var joins: [JoinClause] = []
   var whereClause: Expression?
+  var groupings: [Expression] = []
+  var havingClause: Expression?
   var orderings: [SQLOrdering] = []
   var limit: LimitClause?
 
@@ -126,6 +128,18 @@ public struct Query: Sendable {
   func filtered(by condition: Expression?) -> Query {
     var query = self
     query.whereClause = condition
+    return query
+  }
+
+  func grouped(by groupings: [Expression]) -> Query {
+    var query = self
+    query.groupings = groupings
+    return query
+  }
+
+  func having(_ condition: Expression?) -> Query {
+    var query = self
+    query.havingClause = condition
     return query
   }
 

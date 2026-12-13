@@ -388,4 +388,93 @@ struct QueryDSLTests {
     #expect(throws: offset) { try renderer.renderInline(query(20, offset: -20)) }
     #expect(offset.description == "OFFSET can't be negative: -20")
   }
+
+  @Test("GROUP_BY and HAVING go between WHERE and ORDER_BY")
+  func testGroupBy() throws {
+    #expect(
+      try renderer.renderInline(
+        Query {
+          SELECT {
+            User.name.lower()
+            COUNT(*)
+          }
+          FROM(User.self)
+          WHERE { User.active }
+          GROUP_BY {
+            User.name.lower()
+            User.active
+          }
+          HAVING {
+            COUNT(*) > 1
+            OR {
+              User.id.max() < 100
+              User.email.count() == 0
+            }
+          }
+          ORDER_BY { COUNT(*).descending() }
+          LIMIT(5)
+        })
+        == #"SELECT LOWER("users"."name"), COUNT(*) FROM "users" WHERE "users"."active" GROUP BY LOWER("users"."name"), "users"."active" HAVING ((COUNT(*) > 1) AND ((MAX("users"."id") < 100) OR (COUNT("users"."email") = 0))) ORDER BY COUNT(*) DESC LIMIT 5"#
+    )
+  }
+
+  @Test("Each clause around GROUP_BY and HAVING is optional")
+  func testGroupByOrder() throws {
+    let prefix = #"SELECT COUNT(*) FROM "users" GROUP BY "users"."name""#
+    let having = " HAVING (COUNT(*) > 1)"
+
+    #expect(
+      try renderer.renderInline(
+        Query {
+          SELECT { COUNT(*) }
+          FROM(User.self)
+          GROUP_BY { User.name }
+        }) == prefix)
+    #expect(
+      try renderer.renderInline(
+        Query {
+          SELECT { COUNT(*) }
+          FROM(User.self)
+          GROUP_BY { User.name }
+          ORDER_BY { User.name.ascending() }
+        }) == prefix + #" ORDER BY "users"."name" ASC"#)
+    #expect(
+      try renderer.renderInline(
+        Query {
+          SELECT { COUNT(*) }
+          FROM(User.self)
+          GROUP_BY { User.name }
+          LIMIT(1)
+        }) == prefix + " LIMIT 1")
+    #expect(
+      try renderer.renderInline(
+        Query {
+          SELECT { COUNT(*) }
+          FROM(User.self)
+          GROUP_BY { User.name }
+          HAVING { COUNT(*) > 1 }
+        }) == prefix + having)
+    #expect(
+      try renderer.renderInline(
+        Query {
+          SELECT { COUNT(*) }
+          FROM(User.self)
+          GROUP_BY { User.name }
+          HAVING { COUNT(*) > 1 }
+          LIMIT(1)
+        }) == prefix + having + " LIMIT 1")
+  }
+
+  @Test("A HAVING whose lines are all skipped is left out")
+  func testSkippedHaving() throws {
+    let minimum: Int? = nil
+    #expect(
+      try renderer.renderInline(
+        Query {
+          SELECT { COUNT(*) }
+          FROM(User.self)
+          GROUP_BY { User.name }
+          HAVING { if let minimum { COUNT(*) >= minimum } }
+        }) == #"SELECT COUNT(*) FROM "users" GROUP BY "users"."name""#)
+  }
 }

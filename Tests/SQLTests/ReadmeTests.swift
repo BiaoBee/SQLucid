@@ -87,6 +87,30 @@ struct ReadmeTests {
     )
   }
 
+  @Test("Grouping")
+  func testGroupBy() throws {
+    let query = Query {
+      SELECT {
+        User.name
+        Post.id.count()
+      }
+      FROM(User.self)
+      LEFT_JOIN(Post.self) { User.id == Post.userId }
+      WHERE { User.active == true }
+      GROUP_BY {
+        User.id
+        User.name
+      }
+      HAVING { Post.id.count() < 10 }
+      ORDER_BY { Post.id.count().descending() }
+    }
+
+    #expect(
+      try renderer.renderInline(query)
+        == #"SELECT "users"."name", COUNT("posts"."id") FROM "users" LEFT JOIN "posts" ON ("users"."id" = "posts"."user_id") WHERE ("users"."active" = TRUE) GROUP BY "users"."id", "users"."name" HAVING (COUNT("posts"."id") < 10) ORDER BY COUNT("posts"."id") DESC"#
+    )
+  }
+
   @Test("Sorting")
   func testOrderBy() throws {
     func users(newestFirst: Bool) -> Query {

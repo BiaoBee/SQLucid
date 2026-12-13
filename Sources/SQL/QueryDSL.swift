@@ -91,6 +91,28 @@ public struct WHERE: Sendable {
   }
 }
 
+/// Makes one row of all the rows that have the same values for its lines, which are columns or
+/// expressions: `GROUP_BY { User.name }`. Functions such as `COUNT(*)` then work on each group.
+// swift-format-ignore: TypeNamesShouldBeCapitalized
+public struct GROUP_BY: Sendable {
+  let groupings: [Expression]
+
+  public init(@GroupingBuilder _ content: () -> [AnySQLExpression]) {
+    self.groupings = content().map(\.node)
+  }
+}
+
+/// Filters the groups of a `GROUP_BY`, as `WHERE` filters rows: `HAVING { COUNT(*) > 1 }`. Its
+/// lines are joined with `AND`, and if every line is skipped by an `if` or `for`, the clause is
+/// left out.
+public struct HAVING: Sendable {
+  let condition: Expression?
+
+  public init(@PredicateBuilder _ content: () -> PredicateBuilder.Conditions) {
+    self.condition = content().joined(by: .and)
+  }
+}
+
 /// Sorts the rows by its lines, the first line first: `ORDER_BY { User.name.ascending() }`. Lines
 /// can use `if`, `switch` and `for`, and if every line is skipped, the clause is left out.
 // swift-format-ignore: TypeNamesShouldBeCapitalized
@@ -113,7 +135,7 @@ public struct LIMIT: Sendable {
   }
 }
 
-/// Conditions joined with `OR`, inside a `WHERE`, `JOIN` or another group. If every line is
+/// Conditions joined with `OR`, inside a `WHERE`, `HAVING`, `JOIN` or another group. If every line is
 /// skipped by an `if` or `for`, the group is `FALSE`, as SQLite treats an empty `IN ()`: no
 /// alternative matches.
 public struct OR: Sendable {
@@ -195,8 +217,8 @@ public enum SelectItemBuilder {
   }
 }
 
-/// Collects the conditions of a `WHERE`, `OR` or `NOT` block, one per line. Lines can use `if`,
-/// `if let`, `switch` and `for`. A join block has `JoinConditionBuilder`, which can't.
+/// Collects the conditions of a `WHERE`, `HAVING`, `OR` or `NOT` block, one per line. Lines can use
+/// `if`, `if let`, `switch` and `for`. A join block has `JoinConditionBuilder`, which can't.
 @resultBuilder
 public enum PredicateBuilder {
   /// The conditions of a block. Its contents are internal to this library.
@@ -369,6 +391,62 @@ public enum JoinConditionBuilder {
   }
 }
 
+/// Collects the lines of a `GROUP_BY { … }` block. They can't use `if`, `switch` or `for`: skipping
+/// one would change what each row of the result stands for.
+@resultBuilder
+public enum GroupingBuilder {
+  public static func buildExpression<Value>(_ item: some SQLOperand<Value>) -> [AnySQLExpression] {
+    [item.sqlExpression]
+  }
+
+  public static func buildPartialBlock(first: [AnySQLExpression]) -> [AnySQLExpression] {
+    first
+  }
+
+  public static func buildPartialBlock(
+    accumulated: [AnySQLExpression], next: [AnySQLExpression]
+  ) -> [AnySQLExpression] {
+    accumulated + next
+  }
+
+  @available(
+    *, unavailable,
+    message: "GROUP_BY blocks can't use if, switch or for: every query must group the same way"
+  )
+  public static func buildOptional(_ component: [AnySQLExpression]?) -> [AnySQLExpression] {
+    []
+  }
+
+  @available(
+    *, unavailable,
+    message: "GROUP_BY blocks can't use if, switch or for: every query must group the same way"
+  )
+  public static func buildEither(first component: [AnySQLExpression]) -> [AnySQLExpression] {
+    []
+  }
+
+  @available(
+    *, unavailable,
+    message: "GROUP_BY blocks can't use if, switch or for: every query must group the same way"
+  )
+  public static func buildEither(second component: [AnySQLExpression]) -> [AnySQLExpression] {
+    []
+  }
+
+  @available(
+    *, unavailable,
+    message: "GROUP_BY blocks can't use if, switch or for: every query must group the same way"
+  )
+  public static func buildArray(_ components: [[AnySQLExpression]]) -> [AnySQLExpression] {
+    []
+  }
+
+  @available(*, unavailable, message: "GROUP_BY needs at least one column or expression")
+  public static func buildBlock() -> [AnySQLExpression] {
+    []
+  }
+}
+
 /// Collects the lines of an `ORDER_BY { … }` block, each with its direction. Lines can use `if`,
 /// `if let`, `switch` and `for`.
 @resultBuilder
@@ -425,9 +503,9 @@ public enum OrderingBuilder {
 }
 
 /// Collects the clauses of `Query { … }` and checks their order: `SELECT`, `FROM`, any number of
-/// `JOIN` and `LEFT_JOIN`, then an optional `WHERE`, `ORDER_BY` and `LIMIT`. Each state type marks
-/// how far a query has got, and a clause in the wrong place picks an unavailable overload that
-/// says where it goes.
+/// `JOIN` and `LEFT_JOIN`, then an optional `WHERE`, `GROUP_BY`, `ORDER_BY` and `LIMIT`. A `HAVING`
+/// can follow `GROUP_BY`. Each state type marks how far a query has got, and a clause in the wrong
+/// place picks an unavailable overload that says where it goes.
 @resultBuilder
 public enum QueryBuilder {
   /// A query with its `SELECT`, waiting for `FROM`.
@@ -442,6 +520,16 @@ public enum QueryBuilder {
 
   /// A query with its `WHERE`.
   public struct Filtered: Sendable {
+    let query: Query
+  }
+
+  /// A query with its `GROUP_BY`.
+  public struct Grouped: Sendable {
+    let query: Query
+  }
+
+  /// A query with its `HAVING`.
+  public struct GroupFiltered: Sendable {
     let query: Query
   }
 
@@ -477,6 +565,18 @@ public enum QueryBuilder {
     Filtered(query: accumulated.query.filtered(by: next.condition))
   }
 
+  public static func buildPartialBlock(accumulated: Joined, next: GROUP_BY) -> Grouped {
+    Grouped(query: accumulated.query.grouped(by: next.groupings))
+  }
+
+  public static func buildPartialBlock(accumulated: Filtered, next: GROUP_BY) -> Grouped {
+    Grouped(query: accumulated.query.grouped(by: next.groupings))
+  }
+
+  public static func buildPartialBlock(accumulated: Grouped, next: HAVING) -> GroupFiltered {
+    GroupFiltered(query: accumulated.query.having(next.condition))
+  }
+
   public static func buildPartialBlock(accumulated: Joined, next: ORDER_BY) -> Ordered {
     Ordered(query: accumulated.query.ordered(by: next.orderings))
   }
@@ -485,11 +585,27 @@ public enum QueryBuilder {
     Ordered(query: accumulated.query.ordered(by: next.orderings))
   }
 
+  public static func buildPartialBlock(accumulated: Grouped, next: ORDER_BY) -> Ordered {
+    Ordered(query: accumulated.query.ordered(by: next.orderings))
+  }
+
+  public static func buildPartialBlock(accumulated: GroupFiltered, next: ORDER_BY) -> Ordered {
+    Ordered(query: accumulated.query.ordered(by: next.orderings))
+  }
+
   public static func buildPartialBlock(accumulated: Joined, next: LIMIT) -> Limited {
     Limited(query: accumulated.query.limited(to: next.clause))
   }
 
   public static func buildPartialBlock(accumulated: Filtered, next: LIMIT) -> Limited {
+    Limited(query: accumulated.query.limited(to: next.clause))
+  }
+
+  public static func buildPartialBlock(accumulated: Grouped, next: LIMIT) -> Limited {
+    Limited(query: accumulated.query.limited(to: next.clause))
+  }
+
+  public static func buildPartialBlock(accumulated: GroupFiltered, next: LIMIT) -> Limited {
     Limited(query: accumulated.query.limited(to: next.clause))
   }
 
@@ -502,6 +618,14 @@ public enum QueryBuilder {
   }
 
   public static func buildFinalResult(_ component: Filtered) -> Query {
+    component.query
+  }
+
+  public static func buildFinalResult(_ component: Grouped) -> Query {
+    component.query
+  }
+
+  public static func buildFinalResult(_ component: GroupFiltered) -> Query {
     component.query
   }
 
@@ -543,18 +667,25 @@ public enum QueryBuilder {
     fatalError()
   }
 
-  @available(
-    *, unavailable,
-    message: "WHERE comes after FROM and any JOIN, before ORDER_BY and LIMIT, and only once"
-  )
+  @available(*, unavailable, message: "WHERE comes right after FROM and any JOIN, and only once")
   public static func buildPartialBlock<State>(accumulated: State, next: WHERE) -> State {
     fatalError()
   }
 
   @available(
     *, unavailable,
-    message: "ORDER_BY comes after FROM, any JOIN and WHERE, before LIMIT, and only once"
+    message: "GROUP_BY comes after FROM, any JOIN and WHERE, before ORDER_BY, and only once"
   )
+  public static func buildPartialBlock<State>(accumulated: State, next: GROUP_BY) -> State {
+    fatalError()
+  }
+
+  @available(*, unavailable, message: "HAVING comes right after GROUP_BY, and only once")
+  public static func buildPartialBlock<State>(accumulated: State, next: HAVING) -> State {
+    fatalError()
+  }
+
+  @available(*, unavailable, message: "ORDER_BY comes after every clause but LIMIT, and only once")
   public static func buildPartialBlock<State>(accumulated: State, next: ORDER_BY) -> State {
     fatalError()
   }
