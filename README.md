@@ -23,7 +23,7 @@ The repository currently includes:
 - Swift type to SQL type mapping through `SQLRepresentable`
 - Macro-driven schema generation with `@Schema` and `@Column`, with typed columns as `Column<T>`
 - Typed expressions, `SQLExpression<Value>`, for conditions and SQL function calls
-- Queries written like SQL: `Query { SELECT … FROM … JOIN … WHERE … }`
+- Queries written like SQL: `Query { SELECT … FROM … JOIN … WHERE … ORDER_BY … }`
 - Typed writes: `User.insert { .id(1) }`, `User.update(where:) { … }`, `User.delete(where:)` and upserts
 - SQLite rendering for:
   - `SELECT`
@@ -192,7 +192,7 @@ statement.arguments
 SELECT "users"."id", "users"."name" FROM "users" WHERE (("users"."active" = TRUE) AND ("users"."name" LIKE '%Swift%'))
 ```
 
-The clauses come in SQL's order: `SELECT`, `FROM`, any number of `JOIN` and `LEFT_JOIN`, then an optional `WHERE`. Anything else is a compile error that says where the clause goes, such as `JOIN comes after FROM and before WHERE`. `SELECT(*)` selects every column, and `SELECT { COUNT(*) }` counts rows.
+The clauses come in SQL's order: `SELECT`, `FROM`, any number of `JOIN` and `LEFT_JOIN`, then an optional `WHERE` and an optional `ORDER_BY`. Anything else is a compile error that says where the clause goes, such as `JOIN comes after FROM and before WHERE`. `SELECT(*)` selects every column, and `SELECT { COUNT(*) }` counts rows.
 
 ### Conditions
 
@@ -239,6 +239,35 @@ WHERE {
 ```
 
 A whole clause can't be made conditional: `if flag { WHERE { … } }` doesn't compile, and the compiler says a result builder can't contain control flow there. Put the `if` inside the `WHERE`. `SELECT` blocks don't accept `if`, `switch` or `for`, so a query always returns the same columns.
+
+### Sorting
+
+Each line of an `ORDER_BY` block is a column or expression with its direction, and later lines break ties in earlier ones. Lines can use `if`, `if let`, `switch` and `for`, and an `ORDER_BY` whose lines are all skipped is left out:
+
+```swift
+func users(newestFirst: Bool) -> Query {
+  Query {
+    SELECT(*)
+    FROM(User.self)
+    WHERE { User.active == true }
+    ORDER_BY {
+      if newestFirst { User.id.descending() }
+      User.name.lower().ascending()
+    }
+  }
+}
+// users(newestFirst: true):
+// … ORDER BY "users"."id" DESC, LOWER("users"."name") ASC
+```
+
+The direction is required: `ORDER_BY { User.name }` is a compile error. SQLite sorts `NULL` before every other value, so it comes first ascending and last descending. To sort it last ascending, sort by `isNull` first:
+
+```swift
+ORDER_BY {
+  User.age.isNull.ascending()
+  User.age.ascending()
+}
+```
 
 ### Joins and aliases
 
@@ -520,7 +549,7 @@ This is still an intentionally narrow DSL. Some notable gaps today:
 
 - no execution layer or database adapter
 - no migrations or schema diffing
-- no `ORDER BY`, `LIMIT`, `GROUP BY`, or `HAVING` yet
+- no `LIMIT`, `GROUP BY`, or `HAVING` yet
 - no subqueries or `CASE` expressions yet
 - no dialect abstraction beyond the current SQLite renderer
 
@@ -530,7 +559,7 @@ Natural next steps for the project are:
 
 - richer `@Column` options such as `autoIncrement` or foreign keys
 - migration and schema diff support
-- broader query support such as ordering, pagination, and grouping
+- broader query support such as pagination and grouping
 - renderer abstraction for additional SQL dialects
 
 ## License

@@ -69,7 +69,7 @@ struct BoundParameterTests {
       ])
   }
 
-  @Test("A query binds its selected values, join, then WHERE, and lists in order")
+  @Test("A query binds its selected values, join, WHERE, then ORDER BY, and lists in order")
   func testQueryOrder() throws {
     let ticket = Ticket.as("t")
     let statement = try renderer.render(
@@ -84,11 +84,15 @@ struct BoundParameterTests {
           Event.score.between(1.5, 2.5)
           Event.title.like("a%")
         }
+        ORDER_BY {
+          Event.note.coalesce(with: "zz").descending()
+          Event.id.ascending()
+        }
       })
     #expect(
       statement.arguments == [
         .text("untitled"), .text("X0"), .integer(3), .integer(1), .integer(2), .real(1.5),
-        .real(2.5), .text("a%"),
+        .real(2.5), .text("a%"), .text("zz"),
       ])
     #expect(!statement.sql.contains("'"))
     #expect(statement.sql.filter { $0 == "?" }.count == statement.arguments.count)

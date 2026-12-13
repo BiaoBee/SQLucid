@@ -45,6 +45,37 @@ struct JoinClause: Sendable {
   let on: Expression
 }
 
+/// One line of an `ORDER_BY { … }` block: a column or expression and its direction, made with
+/// `ascending()` or `descending()`. Its contents are internal to this library.
+public struct SQLOrdering: Sendable {
+  enum Direction: Sendable {
+    case ascending
+    case descending
+
+    var sqlToken: String {
+      switch self {
+      case .ascending: "ASC"
+      case .descending: "DESC"
+      }
+    }
+  }
+
+  let node: Expression
+  let direction: Direction
+}
+
+extension SQLOperand {
+  /// Sorts by this from low to high, in an `ORDER_BY { … }` block. SQLite sorts `NULL` first.
+  public func ascending() -> SQLOrdering {
+    SQLOrdering(node: node, direction: .ascending)
+  }
+
+  /// Sorts by this from high to low, in an `ORDER_BY { … }` block. SQLite sorts `NULL` last.
+  public func descending() -> SQLOrdering {
+    SQLOrdering(node: node, direction: .descending)
+  }
+}
+
 /// A `SELECT` query, written like SQL with `Query { SELECT … FROM … WHERE … }`. Render it with
 /// `SQLRenderer.render(_:)`.
 public struct Query: Sendable {
@@ -54,6 +85,7 @@ public struct Query: Sendable {
   var selectedItems: [Expression] = []
   var joins: [JoinClause] = []
   var whereClause: Expression?
+  var orderings: [SQLOrdering] = []
 
   init(from: TableSource, selectedItems: [Expression] = []) {
     self.from = from
@@ -87,6 +119,12 @@ public struct Query: Sendable {
   func filtered(by condition: Expression?) -> Query {
     var query = self
     query.whereClause = condition
+    return query
+  }
+
+  func ordered(by orderings: [SQLOrdering]) -> Query {
+    var query = self
+    query.orderings = orderings
     return query
   }
 }

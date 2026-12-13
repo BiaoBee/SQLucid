@@ -279,4 +279,61 @@ struct QueryDSLTests {
       try renderer.renderInline(query)
         == #"SELECT "u"."name" FROM "users" AS "u" WHERE "u"."active""#)
   }
+
+  @Test("ORDER_BY sorts by each line in turn, after WHERE or straight after FROM or a JOIN")
+  func testOrderBy() throws {
+    let post = Post.as("p")
+
+    #expect(
+      try renderer.renderInline(
+        Query {
+          SELECT { User.id }
+          FROM(User.self)
+          JOIN(post) { User.id == post.userId }
+          WHERE { User.active }
+          ORDER_BY {
+            User.name.lower().ascending()
+            post.id.descending()
+          }
+        })
+        == #"SELECT "users"."id" FROM "users" INNER JOIN "posts" AS "p" ON ("users"."id" = "p"."user_id") WHERE "users"."active" ORDER BY LOWER("users"."name") ASC, "p"."id" DESC"#
+    )
+    #expect(
+      try renderer.renderInline(
+        Query {
+          SELECT(*)
+          FROM(User.self)
+          ORDER_BY { User.email.isNull.ascending() }
+        }) == #"SELECT * FROM "users" ORDER BY ("users"."email" IS NULL) ASC"#)
+  }
+
+  @Test("ORDER_BY lines can use if, switch and for, and the clause is left out if all are skipped")
+  func testConditionalOrderBy() throws {
+    func query(byName: Bool?, newestFirst: Bool, columns: [Column<String>] = []) -> Query {
+      Query {
+        SELECT(*)
+        FROM(User.self)
+        ORDER_BY {
+          if let byName {
+            switch byName {
+            case true: User.name.ascending()
+            case false: User.email.ascending()
+            }
+          }
+          for column in columns { column.descending() }
+          if newestFirst { User.id.descending() }
+        }
+      }
+    }
+
+    #expect(
+      try renderer.renderInline(query(byName: nil, newestFirst: false)) == #"SELECT * FROM "users""#
+    )
+    #expect(
+      try renderer.renderInline(query(byName: true, newestFirst: true))
+        == #"SELECT * FROM "users" ORDER BY "users"."name" ASC, "users"."id" DESC"#)
+    #expect(
+      try renderer.renderInline(query(byName: false, newestFirst: false, columns: [User.name]))
+        == #"SELECT * FROM "users" ORDER BY "users"."email" ASC, "users"."name" DESC"#)
+  }
 }

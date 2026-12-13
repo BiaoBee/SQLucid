@@ -291,6 +291,7 @@ public struct SQLRenderer: Sendable {
     }
 
     sql += try self.sql(where: query.whereClause, values)
+    sql += try self.sql(orderBy: query.orderings, values)
 
     return sql
   }
@@ -299,6 +300,15 @@ public struct SQLRenderer: Sendable {
   private func sql(where condition: Expression?, _ values: Values) throws -> String {
     guard let condition else { return "" }
     return try " WHERE \(sql(for: condition, values))"
+  }
+
+  /// ` ORDER BY` and the orderings, or nothing when there are none.
+  private func sql(orderBy orderings: [SQLOrdering], _ values: Values) throws -> String {
+    guard !orderings.isEmpty else { return "" }
+    let terms = try orderings.map { ordering in
+      try "\(sql(for: ordering.node, values)) \(ordering.direction.sqlToken)"
+    }
+    return " ORDER BY \(terms.joined(separator: ", "))"
   }
 
   /// The `column = value` list of `SET` or `DO UPDATE SET`.

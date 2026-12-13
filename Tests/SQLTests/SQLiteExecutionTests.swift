@@ -1077,6 +1077,47 @@
         try database.run(renderer.render(everything)) == [["1", "1", "Swift"], ["2", "2", "SQL"]])
     }
 
+    @Test("ORDER_BY sorts rows, breaks ties with later lines, and puts NULL first ascending")
+    func testOrderBy() throws {
+      let database = try makeDatabaseWithSamples()
+
+      func ids(@OrderingBuilder _ orderings: () -> [SQLOrdering]) throws -> [String?] {
+        try database.run(
+          renderer.render(
+            Query {
+              SELECT { Sample.id }
+              FROM(Sample.self)
+              ORDER_BY(orderings)
+            })
+        ).map { $0[0] }
+      }
+
+      #expect(try ids { Sample.id.descending() } == ["5", "4", "3", "2", "1"])
+      #expect(
+        try ids {
+          Sample.n.ascending()
+          Sample.id.descending()
+        } == ["5", "4", "1", "2", "3"])
+      #expect(
+        try ids {
+          Sample.n.descending()
+          Sample.id.ascending()
+        } == ["3", "2", "1", "4", "5"])
+      // The README's way to sort NULL last.
+      #expect(
+        try ids {
+          Sample.n.isNull.ascending()
+          Sample.n.ascending()
+          Sample.id.ascending()
+        } == ["1", "2", "3", "4", "5"])
+      // A bound value inside an ordering: the NULLs sort as 5, between 4 and 6.
+      #expect(
+        try ids {
+          Sample.n.coalesce(with: 5).descending()
+          Sample.id.ascending()
+        } == ["3", "2", "4", "5", "1"])
+    }
+
     @Test("Hostile text and identifiers are stored as plain data")
     func testQuoting() throws {
       let database = try SQLiteDatabase()

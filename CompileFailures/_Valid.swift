@@ -31,6 +31,11 @@ func valid() throws {
         NOT { User.active }
       }
     }
+    ORDER_BY {
+      User.email.ascending()
+      if Bool.random() { User.name.lower().descending() }
+      Post.as("p").id.descending()
+    }
   }
   _ = name == "x"
   _ = name.upper() == name.lower()

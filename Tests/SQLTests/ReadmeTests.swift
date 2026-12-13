@@ -87,6 +87,38 @@ struct ReadmeTests {
     )
   }
 
+  @Test("Sorting")
+  func testOrderBy() throws {
+    func users(newestFirst: Bool) -> Query {
+      Query {
+        SELECT(*)
+        FROM(User.self)
+        WHERE { User.active == true }
+        ORDER_BY {
+          if newestFirst { User.id.descending() }
+          User.name.lower().ascending()
+        }
+      }
+    }
+
+    #expect(
+      try renderer.renderInline(users(newestFirst: true))
+        == #"SELECT * FROM "users" WHERE ("users"."active" = TRUE) ORDER BY "users"."id" DESC, LOWER("users"."name") ASC"#
+    )
+
+    let nullsLast = Query {
+      SELECT(*)
+      FROM(User.self)
+      ORDER_BY {
+        User.age.isNull.ascending()
+        User.age.ascending()
+      }
+    }
+    #expect(
+      try renderer.renderInline(nullsLast).hasSuffix(
+        #"ORDER BY ("users"."age" IS NULL) ASC, "users"."age" ASC"#))
+  }
+
   @Test("Joins and aliases: a join")
   func testJoin() throws {
     let query = Query {

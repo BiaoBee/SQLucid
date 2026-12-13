@@ -27,6 +27,9 @@ func becomesInternal(insert: InsertStatement<User>, query: Query) {
   _ = query.where(User.active == true)  // error
   _ = query.join(Post.as("p"), on: User.id == Post.userId)  // error
   _ = query.leftJoin(Post.as("p"), on: User.id == Post.userId)  // error
+  _ = query.ordered(by: [User.name.ascending()])  // error
+  _ = User.name.ascending().node  // error
+  _ = SQLOrdering.Direction.self  // error
   _ = TableSource.self  // error
   _ = User.schema.select()  // error
   _ = User.schema.aliased("u")  // error

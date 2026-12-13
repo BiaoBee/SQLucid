@@ -91,6 +91,17 @@ public struct WHERE: Sendable {
   }
 }
 
+/// Sorts the rows by its lines, the first line first: `ORDER_BY { User.name.ascending() }`. Lines
+/// can use `if`, `switch` and `for`, and if every line is skipped, the clause is left out.
+// swift-format-ignore: TypeNamesShouldBeCapitalized
+public struct ORDER_BY: Sendable {
+  let orderings: [SQLOrdering]
+
+  public init(@OrderingBuilder _ content: () -> [SQLOrdering]) {
+    self.orderings = content()
+  }
+}
+
 /// Conditions joined with `OR`, inside a `WHERE`, `JOIN` or another group. If every line is
 /// skipped by an `if` or `for`, the group is `FALSE`, as SQLite treats an empty `IN ()`: no
 /// alternative matches.
@@ -347,9 +358,65 @@ public enum JoinConditionBuilder {
   }
 }
 
+/// Collects the lines of an `ORDER_BY { … }` block, each with its direction. Lines can use `if`,
+/// `if let`, `switch` and `for`.
+@resultBuilder
+public enum OrderingBuilder {
+  public static func buildExpression(_ ordering: SQLOrdering) -> [SQLOrdering] {
+    [ordering]
+  }
+
+  @available(
+    *, unavailable,
+    message: "ORDER_BY lines need a direction: add '.ascending()' or '.descending()'"
+  )
+  public static func buildExpression<Value>(_ value: some SQLOperand<Value>) -> [SQLOrdering] {
+    []
+  }
+
+  public static func buildPartialBlock(first: [SQLOrdering]) -> [SQLOrdering] {
+    first
+  }
+
+  public static func buildPartialBlock(
+    accumulated: [SQLOrdering], next: [SQLOrdering]
+  ) -> [SQLOrdering] {
+    accumulated + next
+  }
+
+  public static func buildOptional(_ component: [SQLOrdering]?) -> [SQLOrdering] {
+    component ?? []
+  }
+
+  public static func buildEither(first component: [SQLOrdering]) -> [SQLOrdering] {
+    component
+  }
+
+  public static func buildEither(second component: [SQLOrdering]) -> [SQLOrdering] {
+    component
+  }
+
+  public static func buildArray(_ components: [[SQLOrdering]]) -> [SQLOrdering] {
+    components.flatMap { $0 }
+  }
+
+  public static func buildLimitedAvailability(_ component: [SQLOrdering]) -> [SQLOrdering] {
+    component
+  }
+
+  @available(
+    *, unavailable,
+    message: "ORDER_BY needs at least one line, such as 'column.ascending()'"
+  )
+  public static func buildBlock() -> [SQLOrdering] {
+    []
+  }
+}
+
 /// Collects the clauses of `Query { … }` and checks their order: `SELECT`, `FROM`, any number of
-/// `JOIN` and `LEFT_JOIN`, then an optional `WHERE`. Each state type marks how far a query has
-/// got, and a clause in the wrong place picks an unavailable overload that says where it goes.
+/// `JOIN` and `LEFT_JOIN`, then an optional `WHERE` and an optional `ORDER_BY`. Each state type
+/// marks how far a query has got, and a clause in the wrong place picks an unavailable overload
+/// that says where it goes.
 @resultBuilder
 public enum QueryBuilder {
   /// A query with its `SELECT`, waiting for `FROM`.
@@ -364,6 +431,11 @@ public enum QueryBuilder {
 
   /// A query with its `WHERE`.
   public struct Filtered: Sendable {
+    let query: Query
+  }
+
+  /// A query with its `ORDER_BY`.
+  public struct Ordered: Sendable {
     let query: Query
   }
 
@@ -389,11 +461,23 @@ public enum QueryBuilder {
     Filtered(query: accumulated.query.filtered(by: next.condition))
   }
 
+  public static func buildPartialBlock(accumulated: Joined, next: ORDER_BY) -> Ordered {
+    Ordered(query: accumulated.query.ordered(by: next.orderings))
+  }
+
+  public static func buildPartialBlock(accumulated: Filtered, next: ORDER_BY) -> Ordered {
+    Ordered(query: accumulated.query.ordered(by: next.orderings))
+  }
+
   public static func buildFinalResult(_ component: Joined) -> Query {
     component.query
   }
 
   public static func buildFinalResult(_ component: Filtered) -> Query {
+    component.query
+  }
+
+  public static func buildFinalResult(_ component: Ordered) -> Query {
     component.query
   }
 
@@ -427,8 +511,17 @@ public enum QueryBuilder {
     fatalError()
   }
 
-  @available(*, unavailable, message: "WHERE comes after FROM and any JOIN, and only once")
+  @available(
+    *, unavailable, message: "WHERE comes after FROM and any JOIN, before ORDER_BY, and only once"
+  )
   public static func buildPartialBlock<State>(accumulated: State, next: WHERE) -> State {
+    fatalError()
+  }
+
+  @available(
+    *, unavailable, message: "ORDER_BY comes after FROM, any JOIN and WHERE, and only once"
+  )
+  public static func buildPartialBlock<State>(accumulated: State, next: ORDER_BY) -> State {
     fatalError()
   }
 
