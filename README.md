@@ -595,6 +595,26 @@ The current renderer is SQLite-focused:
 - SQLite column types are used for schema output
 - SQLite-specific insert and upsert forms are supported
 
+## Supported SQL
+
+What the library can write today, against SQLite's syntax:
+
+| Area | Covered | Not covered |
+|---|---|---|
+| `SELECT` | `SELECT`, `SELECT DISTINCT`, `*`, columns and expressions | column aliases (`AS`), `table.*`, a query with no `FROM` |
+| `FROM` and joins | one table, table aliases, `INNER JOIN`, `LEFT JOIN`, self-joins | `RIGHT`, `FULL`, `CROSS` and `NATURAL` joins, `USING`, subqueries |
+| Other clauses | `WHERE`, `GROUP BY`, `HAVING`, `ORDER BY` with `ASC` or `DESC`, `LIMIT` with `OFFSET` | `NULLS FIRST` and `NULLS LAST`, `COLLATE`, `WINDOW` |
+| Combined queries | | `UNION`, `INTERSECT`, `EXCEPT`, `WITH` |
+| Conditions | `=`, `<>`, `<`, `<=`, `>`, `>=`, `IS`, `IS NOT`, `IS NULL`, `IS NOT NULL`, `IN`, `BETWEEN` and `LIKE` with their `NOT` forms, `AND`, `OR`, `NOT` | `IN (SELECT …)`, `EXISTS`, `GLOB`, `REGEXP`, `MATCH`, `LIKE … ESCAPE` |
+| Expressions | `LOWER`, `UPPER`, `LENGTH`, `ABS`, `COALESCE`, `COUNT`, `COUNT(*)`, `SUM`, `AVG`, `MIN`, `MAX` | arithmetic, text joining with `\|\|`, `CASE`, `CAST`, `COUNT(DISTINCT …)`, window functions, date and JSON functions |
+| `INSERT` | one or many rows, `DEFAULT VALUES`, `OR REPLACE`, `OR IGNORE`, `ON CONFLICT` with `DO NOTHING` or `DO UPDATE SET` | `INSERT … SELECT`, `OR ABORT`, `OR FAIL`, `OR ROLLBACK`, `WHERE` in an upsert, `RETURNING` |
+| `UPDATE` | `SET` from values and the old row, `WHERE`, every `OR` mode | `UPDATE … FROM`, `RETURNING` |
+| `DELETE` | `WHERE` | `RETURNING` |
+| Tables | `CREATE TABLE` with `IF NOT EXISTS`, `NOT NULL`, `UNIQUE`, `DEFAULT` and single or composite `PRIMARY KEY`, `DROP TABLE` | `AUTOINCREMENT`, foreign keys, `CHECK`, generated columns, `STRICT`, `WITHOUT ROWID`, temporary tables |
+| `ALTER TABLE` | `RENAME TO`, `RENAME COLUMN`, `ADD COLUMN` | `DROP COLUMN` |
+| Indexes | `CREATE INDEX` on columns, with `UNIQUE` and `IF NOT EXISTS`, `DROP INDEX` | partial indexes, indexes on expressions, `ASC` or `DESC` columns |
+| Everything else | | transactions, views, triggers, virtual tables, `PRAGMA` |
+
 ## Testing
 
 The project is backed by focused API-shape and SQL rendering tests in [Tests/SQLTests](Tests/SQLTests), and macro expansion tests in [Tests/SQLMacrosPluginTests](Tests/SQLMacrosPluginTests). Tests check that rendering throws `SQLRenderError` on mistakes that depend on values, and exit tests that the safety nets for the internal API stop, with their message. Execution tests prepare the rendered SQL on SQLite and bind its arguments, as an app would.
@@ -617,8 +637,7 @@ This is still an intentionally narrow DSL. Some notable gaps today:
 
 - no execution layer or database adapter
 - no migrations or schema diffing
-- no `RETURNING`, or `DISTINCT` inside a function such as `COUNT(DISTINCT name)`, yet
-- no subqueries or `CASE` expressions yet
+- SQL that isn't covered yet, such as subqueries, `CASE` and `RETURNING`: see [Supported SQL](#supported-sql)
 - no dialect abstraction beyond the current SQLite renderer
 
 ## Next Directions
