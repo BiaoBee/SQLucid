@@ -284,7 +284,8 @@ public struct SQLRenderer: Sendable {
       ? "*"
       : query.selectedItems.map { try sql(for: $0, values) }.joined(separator: ", ")
 
-    var sql = "SELECT \(columns) FROM \(renderTableSource(query.from))"
+    let select = query.isDistinct ? "SELECT DISTINCT" : "SELECT"
+    var sql = "\(select) \(columns) FROM \(renderTableSource(query.from))"
 
     for join in query.joins {
       let source = renderTableSource(join.source)

@@ -1210,6 +1210,44 @@
       #expect(try database.run(renderer.render(query)) == [["1", "2"], ["2", "0"]])
     }
 
+    @Test("SELECT_DISTINCT returns each whole row once, with NULLs equal, before LIMIT counts them")
+    func testSelectDistinct() throws {
+      let database = try makeDatabaseWithSamples()
+
+      let one = Query {
+        SELECT_DISTINCT { Sample.alt }
+        FROM(Sample.self)
+        ORDER_BY { Sample.alt.ascending() }
+        LIMIT(2)
+      }
+      #expect(try database.run(renderer.render(one)) == [[nil], ["B"]])
+
+      // Samples 4 and 5 have the same NULL label but different alts, so both rows stay.
+      let pairs = Query {
+        SELECT_DISTINCT {
+          Sample.label
+          Sample.alt
+        }
+        FROM(Sample.self)
+        WHERE { Sample.label == nil }
+        ORDER_BY { Sample.alt.ascending() }
+      }
+      #expect(try database.run(renderer.render(pairs)) == [[nil, nil], [nil, "B"]])
+
+      let nullLabels = Query {
+        SELECT_DISTINCT { Sample.label }
+        FROM(Sample.self)
+        WHERE { Sample.label == nil }
+      }
+      #expect(try database.run(renderer.render(nullLabels)) == [[nil]])
+
+      let everything = Query {
+        SELECT_DISTINCT(*)
+        FROM(Sample.self)
+      }
+      #expect(try database.run(renderer.render(everything)).count == 5)
+    }
+
     @Test("Hostile text and identifiers are stored as plain data")
     func testQuoting() throws {
       let database = try SQLiteDatabase()

@@ -30,6 +30,7 @@ func becomesInternal(insert: InsertStatement<User>, query: Query) {
   _ = query.ordered(by: [User.name.ascending()])  // error
   _ = User.name.ascending().node  // error
   _ = SQLOrdering.Direction.self  // error
+  _ = query.distinct()  // error
   _ = query.grouped  // error
   _ = query.having  // error
   _ = query.limited  // error

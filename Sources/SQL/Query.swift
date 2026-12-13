@@ -89,6 +89,7 @@ public struct Query: Sendable {
   // new clause only needs a property here and its own method.
   var from: TableSource
   var selectedItems: [Expression] = []
+  var isDistinct = false
   var joins: [JoinClause] = []
   var whereClause: Expression?
   var groupings: [Expression] = []
@@ -104,6 +105,12 @@ public struct Query: Sendable {
   func selecting(_ items: [any Selectable]) -> Query {
     var query = self
     query.selectedItems = items.map(\.node)
+    return query
+  }
+
+  func distinct(_ isDistinct: Bool = true) -> Query {
+    var query = self
+    query.isDistinct = isDistinct
     return query
   }
 

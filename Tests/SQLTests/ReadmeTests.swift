@@ -87,6 +87,16 @@ struct ReadmeTests {
     )
   }
 
+  @Test("Distinct rows")
+  func testSelectDistinct() throws {
+    let query = Query {
+      SELECT_DISTINCT { User.name }
+      FROM(User.self)
+    }
+
+    #expect(try renderer.renderInline(query) == #"SELECT DISTINCT "users"."name" FROM "users""#)
+  }
+
   @Test("Grouping")
   func testGroupBy() throws {
     let query = Query {

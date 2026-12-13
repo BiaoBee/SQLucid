@@ -44,6 +44,18 @@ func valid() throws {
     LIMIT(1)
   }
   _ = Query {
+    SELECT_DISTINCT {
+      User.name
+      User.email.lower()
+    }
+    FROM(User.self)
+    WHERE { User.active }
+  }
+  _ = Query {
+    SELECT_DISTINCT(*)
+    FROM(User.self)
+  }
+  _ = Query {
     SELECT {
       User.active
       COUNT(*)

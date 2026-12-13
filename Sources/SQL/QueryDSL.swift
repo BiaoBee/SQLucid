@@ -19,6 +19,23 @@ public struct SELECT: Sendable {
   }
 }
 
+/// The columns and expressions a query returns, with each distinct row returned once:
+/// `SELECT_DISTINCT { User.name }`. `NULL`s count as equal. It compares whole rows, not only the
+/// first column.
+// swift-format-ignore: TypeNamesShouldBeCapitalized
+public struct SELECT_DISTINCT: Sendable {
+  let items: [Expression]
+
+  public init(@SelectItemBuilder _ content: () -> [AnySQLExpression]) {
+    self.items = content().map(\.node)
+  }
+
+  /// Selects every column: `SELECT_DISTINCT(*)`.
+  public init(_ star: (SQLStar, SQLStar) -> SQLStar) {
+    self.items = []
+  }
+}
+
 /// The table a query reads from: a `@Schema` type, such as `FROM(User.self)`, or an alias, such
 /// as `FROM(User.as("u"))`.
 public struct FROM: Sendable {
@@ -159,7 +176,7 @@ public struct NOT: Sendable {
 
 // MARK: - Builders
 
-/// Collects the lines of a `SELECT { … }` block.
+/// Collects the lines of a `SELECT { … }` or `SELECT_DISTINCT { … }` block.
 @resultBuilder
 public enum SelectItemBuilder {
   public static func buildExpression(_ item: some Selectable) -> [AnySQLExpression] {
@@ -502,15 +519,16 @@ public enum OrderingBuilder {
   }
 }
 
-/// Collects the clauses of `Query { … }` and checks their order: `SELECT`, `FROM`, any number of
-/// `JOIN` and `LEFT_JOIN`, then an optional `WHERE`, `GROUP_BY`, `ORDER_BY` and `LIMIT`. A `HAVING`
-/// can follow `GROUP_BY`. Each state type marks how far a query has got, and a clause in the wrong
-/// place picks an unavailable overload that says where it goes.
+/// Collects the clauses of `Query { … }` and checks their order: `SELECT` or `SELECT_DISTINCT`,
+/// `FROM`, any number of `JOIN` and `LEFT_JOIN`, then an optional `WHERE`, `GROUP_BY`, `ORDER_BY`
+/// and `LIMIT`. A `HAVING` can follow `GROUP_BY`. Each state type marks how far a query has got,
+/// and a clause in the wrong place picks an unavailable overload that says where it goes.
 @resultBuilder
 public enum QueryBuilder {
   /// A query with its `SELECT`, waiting for `FROM`.
   public struct Selected: Sendable {
     let items: [Expression]
+    let isDistinct: Bool
   }
 
   /// A query with its `FROM`, and any joins so far.
@@ -546,11 +564,17 @@ public enum QueryBuilder {
   // Valid order
 
   public static func buildPartialBlock(first: SELECT) -> Selected {
-    Selected(items: first.items)
+    Selected(items: first.items, isDistinct: false)
+  }
+
+  public static func buildPartialBlock(first: SELECT_DISTINCT) -> Selected {
+    Selected(items: first.items, isDistinct: true)
   }
 
   public static func buildPartialBlock(accumulated: Selected, next: FROM) -> Joined {
-    Joined(query: Query(from: next.source, selectedItems: accumulated.items))
+    Joined(
+      query: Query(from: next.source, selectedItems: accumulated.items)
+        .distinct(accumulated.isDistinct))
   }
 
   public static func buildPartialBlock(accumulated: Joined, next: JOIN) -> Joined {
@@ -649,6 +673,11 @@ public enum QueryBuilder {
 
   @available(*, unavailable, message: "SELECT comes first, and only once")
   public static func buildPartialBlock<State>(accumulated: State, next: SELECT) -> State {
+    fatalError()
+  }
+
+  @available(*, unavailable, message: "SELECT_DISTINCT comes first, and only once")
+  public static func buildPartialBlock<State>(accumulated: State, next: SELECT_DISTINCT) -> State {
     fatalError()
   }
 

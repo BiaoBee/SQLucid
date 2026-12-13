@@ -477,4 +477,29 @@ struct QueryDSLTests {
           HAVING { if let minimum { COUNT(*) >= minimum } }
         }) == #"SELECT COUNT(*) FROM "users" GROUP BY "users"."name""#)
   }
+
+  @Test("SELECT_DISTINCT takes columns, expressions or a star, and the same clauses as SELECT")
+  func testSelectDistinct() throws {
+    #expect(
+      try renderer.renderInline(
+        Query {
+          SELECT_DISTINCT {
+            User.name.lower()
+            Post.title
+          }
+          FROM(User.self)
+          JOIN(Post.self) { User.id == Post.userId }
+          WHERE { User.active }
+          ORDER_BY { Post.title.ascending() }
+          LIMIT(3)
+        })
+        == #"SELECT DISTINCT LOWER("users"."name"), "posts"."title" FROM "users" INNER JOIN "posts" ON ("users"."id" = "posts"."user_id") WHERE "users"."active" ORDER BY "posts"."title" ASC LIMIT 3"#
+    )
+    #expect(
+      try renderer.renderInline(
+        Query {
+          SELECT_DISTINCT(*)
+          FROM(User.self)
+        }) == #"SELECT DISTINCT * FROM "users""#)
+  }
 }
