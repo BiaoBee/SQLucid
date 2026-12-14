@@ -139,8 +139,8 @@ public struct SQLRenderer: Sendable {
   }
 
   /// Throws `SQLRenderError` when the block sets no column or a column twice, when a value reads
-  /// another table or alias, on NaN, and when it needs more placeholders than
-  /// `maximumParameterCount`.
+  /// another table or alias, on NaN, on division by a value of 0, and when it needs more
+  /// placeholders than `maximumParameterCount`.
   public func render(_ statement: UpdateStatement) throws -> SQLStatement {
     try parameterized { try sql(for: statement, $0) }
   }
@@ -150,8 +150,8 @@ public struct SQLRenderer: Sendable {
     try inline { try sql(for: statement, $0) }
   }
 
-  /// Throws `SQLRenderError` on NaN, and when the condition needs more placeholders than
-  /// `maximumParameterCount`.
+  /// Throws `SQLRenderError` on NaN, on division by a value of 0, and when the condition needs more
+  /// placeholders than `maximumParameterCount`.
   public func render(_ statement: DeleteStatement) throws -> SQLStatement {
     try parameterized { try sql(for: statement, $0) }
   }
@@ -160,8 +160,8 @@ public struct SQLRenderer: Sendable {
     try inline { try sql(for: statement, $0) }
   }
 
-  /// Throws `SQLRenderError` on NaN, on a negative `LIMIT` or offset, and when the query needs more
-  /// placeholders than `maximumParameterCount`.
+  /// Throws `SQLRenderError` on NaN, on division by a value of 0, on a negative `LIMIT` or offset,
+  /// and when the query needs more placeholders than `maximumParameterCount`.
   public func render(_ query: Query) throws -> SQLStatement {
     try parameterized { try sql(for: query, $0) }
   }
@@ -366,6 +366,9 @@ public struct SQLRenderer: Sendable {
       }
       return "\(call.name.sqlName)(\(arguments.joined(separator: ", ")))"
     case .arithmetic(let op, let lhs, let rhs):
+      if op == .divide || op == .remainder, case .literal(let divisor) = rhs, divisor.isZero {
+        throw SQLRenderError.divisionByZero
+      }
       return try "(\(sub(lhs)) \(op.rawValue) \(sub(rhs)))"
     case .castToReal(let operand):
       return try "CAST(\(sub(operand)) AS REAL)"

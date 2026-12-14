@@ -169,7 +169,9 @@ User.update(where: User.id == 1) { old in
 // UPDATE "users" SET "age" = ("users"."age" + ?) WHERE ("users"."id" = ?)
 ```
 
-- A result is optional when either side is. `/` and `%` are always optional, because SQLite returns `NULL` when the divisor is 0. To store one in a `NOT NULL` column, give it a fallback: `(old.score / 2).coalesce(with: 0)`
+- A result is optional when either side is
+- Dividing by a value, as in `old.score / parts`, makes `render` throw `SQLRenderError.divisionByZero` when the value is 0
+- Dividing by a column or expression is always optional, because SQLite returns `NULL` for each row where it is 0. To store the result in a `NOT NULL` column, give it a fallback: `(old.total / old.count).coalesce(with: 0)`. `%` follows the same rules as `/`
 - `Int / Int` drops the remainder, as in Swift. `User.age.asDouble() / 2` keeps it
 - `Int` and `Double` don't mix, as in Swift. Convert the `Int` side with `asDouble()`, which renders `CAST(… AS REAL)`: `price * quantity.asDouble()`
 - An integer result too large for 64 bits becomes a `REAL` in SQLite, without an error, even in an `INTEGER` column
@@ -606,7 +608,7 @@ Queries, inserts, updates and deletes render as an `SQLStatement`. Prepare its `
 
 SQLite allows at most 32,766 values in one statement by default, so `render` throws `SQLRenderError.tooManyParameters` on more, such as a multi-row insert of thousands of rows. `SQLRenderer(maximumParameterCount:)` sets another limit. DDL takes no placeholders in SQLite, so `renderCreateTable` and `render` of a `DDLStatement` return a `String`, with defaults written in.
 
-Rendering throws `SQLRenderError` when a statement's values make it invalid, such as NaN, a negative `LIMIT` or a block whose lines were all skipped: see [Update](#update). `renderDropTable`, `renderDropIndex`, `renderCreateIndex` and `render` of an `insertDefaultValues()` statement can't fail, so they don't throw. A statement only the internal API or a hand-written schema can get wrong, such as a `CREATE TABLE` with no columns, still stops the app.
+Rendering throws `SQLRenderError` when a statement's values make it invalid, such as NaN, division by 0, a negative `LIMIT` or a block whose lines were all skipped: see [Update](#update). `renderDropTable`, `renderDropIndex`, `renderCreateIndex` and `render` of an `insertDefaultValues()` statement can't fail, so they don't throw. A statement only the internal API or a hand-written schema can get wrong, such as a `CREATE TABLE` with no columns, still stops the app.
 
 The current renderer is SQLite-focused:
 

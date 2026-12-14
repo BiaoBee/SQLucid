@@ -183,8 +183,10 @@ public func >= <L: SQLOperand, R: SQLOperand>(
 // MARK: - Arithmetic
 //
 // Both sides have the same numeric type, as in Swift, and the result is optional when either side
-// is. `asDouble()` converts an `Int` operand to mix it with a `Double` one. `/` and `%` are always
-// optional, because SQLite returns `NULL` when the divisor is 0.
+// is. `asDouble()` converts an `Int` operand to mix it with a `Double` one.
+//
+// SQLite returns `NULL` when a divisor is 0. Dividing by a column or expression is therefore always
+// optional. Dividing by a value isn't: rendering throws when the value is 0.
 //
 // SQLite turns an integer result that doesn't fit in 64 bits into a `REAL`, without an error.
 
@@ -288,11 +290,11 @@ public func * <L: SQLOperand, R: SQLOperand>(
   arithmetic(lhs.node, .multiply, rhs.node)
 }
 
-/// `NULL` when the divisor is 0. Dividing integers drops the remainder, as in Swift: use
-/// `asDouble()` to keep it.
+/// Rendering throws `SQLRenderError.divisionByZero` when the value is 0. Dividing integers drops the
+/// remainder, as in Swift: use `asDouble()` to keep it.
 public func / <L: SQLOperand>(
   lhs: L, rhs: L.Value.SQLNonOptional
-) -> SQLExpression<L.Value.SQLNonOptional?> where L.Value: SQLNumeric {
+) -> SQLExpression<L.Value> where L.Value: SQLNumeric {
   arithmetic(lhs.node, .divide, literal(rhs))
 }
 
@@ -313,11 +315,11 @@ where L.Value: SQLNumeric, L.Value.SQLNonOptional == R.Value.SQLNonOptional {
   arithmetic(lhs.node, .divide, rhs.node)
 }
 
-/// The remainder of dividing integers, with the sign of the left side, as in Swift. `NULL` when
-/// the divisor is 0.
+/// The remainder of dividing integers, with the sign of the left side, as in Swift. Rendering throws
+/// `SQLRenderError.divisionByZero` when the value is 0.
 public func % <L: SQLOperand>(
   lhs: L, rhs: Int
-) -> SQLExpression<Int?> where L.Value.SQLNonOptional == Int {
+) -> SQLExpression<L.Value> where L.Value.SQLNonOptional == Int {
   arithmetic(lhs.node, .remainder, literal(rhs))
 }
 

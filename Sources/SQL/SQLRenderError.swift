@@ -21,6 +21,9 @@ public enum SQLRenderError: Error, Equatable, Sendable, CustomStringConvertible 
   case readsAnotherTable(clause: String, table: String, column: String, reference: String)
   /// A `Double` value was NaN, which SQLite would store as `NULL`.
   case notANumber
+  /// `/` or `%` divided by a value of 0, such as `old.score / parts` when `parts` is 0. SQLite would
+  /// return `NULL`. A column that is 0 can't be seen here, so dividing by one is optional instead.
+  case divisionByZero
   /// A `LIMIT` or its offset was negative, such as from a page number that started at 0. SQLite
   /// would read a negative limit as no limit, and a negative offset as 0. `clause` is `LIMIT` or
   /// `OFFSET`.
@@ -47,6 +50,8 @@ public enum SQLRenderError: Error, Equatable, Sendable, CustomStringConvertible 
       "\(clause) on '\(table)' sets '\(column)' from '\(reference)', a column of another table or alias"
     case .notANumber:
       "SQLite can't store NaN: it would become NULL"
+    case .divisionByZero:
+      "The divisor of / or % is 0: SQLite would return NULL"
     case .negativeRowCount(let clause, let count):
       "\(clause) can't be negative: \(count)"
     case .uniqueColumnAdded(let column):
@@ -74,6 +79,16 @@ func validate(_ assignments: [ColumnAssignment], of table: TableSchema, in claus
       throw SQLRenderError.readsAnotherTable(
         clause: clause, table: table.name, column: assignment.column,
         reference: "\(other).\(reference.name)")
+    }
+  }
+}
+
+extension SQLValue {
+  var isZero: Bool {
+    switch self {
+    case .integer(let value): value == 0
+    case .double(let value): value == 0
+    default: false
     }
   }
 }

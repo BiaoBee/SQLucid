@@ -1248,7 +1248,7 @@
       #expect(try database.run(renderer.render(everything)).count == 5)
     }
 
-    @Test("Arithmetic calculates as its types say, and dividing by 0 is NULL")
+    @Test("Arithmetic calculates as its types say, and dividing by a column of 0 is NULL")
     func testArithmetic() throws {
       let database = try makeDatabaseWithSamples()
 
@@ -1273,9 +1273,10 @@
       #expect(try value(Sample.x * Sample.n.asDouble()) == "33.0")
       #expect(try value(Sample.n % 4) == "2")
       #expect(try value(-7 % Sample.delta) == "-1")
-      #expect(try value(Sample.n / 0) == nil)
-      #expect(try value(Sample.x / 0) == nil)
-      #expect(try value(Sample.n % 0) == nil)
+      // Sample 2: delta is 0.
+      #expect(try value(Sample.n / Sample.delta, id: 2) == nil)
+      #expect(try value(Sample.x / Sample.delta.asDouble(), id: 2) == nil)
+      #expect(try value(Sample.n % Sample.delta, id: 2) == nil)
       #expect(try value(Sample.n + 1, id: 4) == nil)
       // An integer too large for 64 bits becomes a REAL, as the README says.
       // SQLite versions print different numbers of digits, so this checks the form.

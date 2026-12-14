@@ -41,7 +41,7 @@ struct ArithmeticTests {
     #expect(try inline(Item.stock % Item.id) == #"("items"."stock" % "items"."id")"#)
   }
 
-  @Test("A result is optional when a side is, and always for / and %")
+  @Test("A result is optional when a side is, or when it divides by a column or expression")
   func testResultTypes() {
     let _: SQLExpression<Int> = Item.stock + Item.id
     let _: SQLExpression<Int?> = Item.stock + Item.sold
@@ -51,9 +51,40 @@ struct ArithmeticTests {
     let _: SQLExpression<Int?> = Item.stock / Item.id
     let _: SQLExpression<Int?> = Item.sold / Item.stock
     let _: SQLExpression<Int?> = Item.stock % Item.sold
-    let _: SQLExpression<Double?> = Item.price / 2
+    let _: SQLExpression<Int?> = 7 % Item.stock
+    let _: SQLExpression<Double?> = 1 / Item.price
+    // Dividing by a value keeps the type of the left side.
+    let _: SQLExpression<Int> = Item.stock / 2
+    let _: SQLExpression<Int> = Item.stock % 2
+    let _: SQLExpression<Int?> = Item.sold / 2
+    let _: SQLExpression<Int?> = Item.sold % 2
+    let _: SQLExpression<Double> = Item.price / 2
     let _: SQLExpression<Double> = Item.stock.asDouble()
     let _: SQLExpression<Double?> = Item.sold.asDouble()
+  }
+
+  @Test("Dividing by a value of 0 throws, bound and inline, wherever it is")
+  func testDivisionByZero() throws {
+    let parts = 0
+    let error = SQLRenderError.divisionByZero
+    #expect(throws: error) { try renderer.render(Item.stock / parts) }
+    #expect(throws: error) { try renderer.renderInline(Item.stock % parts) }
+    #expect(throws: error) { try renderer.render(Item.price / -0.0) }
+    #expect(throws: error) {
+      try renderer.render(Item.update { old in .stock(old.stock / parts + 1) })
+    }
+    #expect(throws: error) { try renderer.render(Item.delete(where: Item.stock % parts == 1)) }
+    #expect(throws: error) {
+      try renderer.render(
+        Query {
+          SELECT(*)
+          FROM(Item.self)
+          ORDER_BY { (Item.stock / parts).ascending() }
+        })
+    }
+    // Only a divisor matters.
+    #expect(try renderer.renderInline(0 / Item.stock) == #"(0 / "items"."stock")"#)
+    #expect(try renderer.renderInline(Item.stock * 0) == #"("items"."stock" * 0)"#)
   }
 
   @Test("Parentheses keep Swift's order of operations")
