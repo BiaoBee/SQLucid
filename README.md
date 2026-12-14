@@ -109,6 +109,7 @@ Only properties annotated with `@Column` are included in the generated schema. `
 - `name:` to override the SQL column name
 - `.primaryKey`
 - `.unique`
+- `.autoIncrement`, with `.primaryKey`: see below
 - `default:`
 - `references:`, with `column:`, `onDelete:` and `onUpdate:`: see [Foreign keys](#foreign-keys)
 
@@ -121,6 +122,15 @@ Example:
 @Column(.primaryKey) let id: Int
 @Column(default: true) let active: Bool
 ```
+
+SQLite generates the id when you insert a row without one, as long as the primary key is a single `Int`. It can give a new row the id of a deleted one. If an id must never be used twice, such as an invoice number, add `.autoIncrement`:
+
+```swift
+@Column(.primaryKey, .autoIncrement) let id: Int
+// "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT
+```
+
+It makes inserts slightly slower, so leave it out otherwise. It needs an `Int` that is the table's only primary key, which is checked at compile time.
 
 For composite primary keys, use the `@Schema(primaryKey:)` escape hatch. It takes SQL column names, and replaces `.primaryKey` on individual columns:
 
@@ -657,7 +667,7 @@ What the library can write today, against SQLite's syntax:
 | `INSERT` | one or many rows, `DEFAULT VALUES`, `OR REPLACE`, `OR IGNORE`, `ON CONFLICT` with `DO NOTHING` or `DO UPDATE SET` | `INSERT … SELECT`, `OR ABORT`, `OR FAIL`, `OR ROLLBACK`, `WHERE` in an upsert, `RETURNING` |
 | `UPDATE` | `SET` from values and the old row, `WHERE`, every `OR` mode | `UPDATE … FROM`, `RETURNING` |
 | `DELETE` | `WHERE` | `RETURNING` |
-| Tables | `CREATE TABLE` with `IF NOT EXISTS`, `NOT NULL`, `UNIQUE`, `DEFAULT`, single or composite `PRIMARY KEY`, and `REFERENCES` with `ON DELETE` and `ON UPDATE`, `DROP TABLE` | `AUTOINCREMENT`, foreign keys of several columns, `DEFERRABLE`, `CHECK`, generated columns, `STRICT`, `WITHOUT ROWID`, temporary tables |
+| Tables | `CREATE TABLE` with `IF NOT EXISTS`, `NOT NULL`, `UNIQUE`, `DEFAULT`, single or composite `PRIMARY KEY`, `AUTOINCREMENT`, and `REFERENCES` with `ON DELETE` and `ON UPDATE`, `DROP TABLE` | foreign keys of several columns, `DEFERRABLE`, `CHECK`, generated columns, `STRICT`, `WITHOUT ROWID`, temporary tables |
 | `ALTER TABLE` | `RENAME TO`, `RENAME COLUMN`, `ADD COLUMN` | `DROP COLUMN` |
 | Indexes | `CREATE INDEX` on columns, with `UNIQUE` and `IF NOT EXISTS`, `DROP INDEX` | partial indexes, indexes on expressions, `ASC` or `DESC` columns |
 | Everything else | | transactions, views, triggers, virtual tables, `PRAGMA` |
@@ -691,7 +701,7 @@ This is still an intentionally narrow DSL. Some notable gaps today:
 
 Natural next steps for the project are:
 
-- richer `@Column` options such as `autoIncrement`
+- `CHECK` constraints
 - migration and schema diff support
 - broader query support such as `RETURNING` and subqueries
 - renderer abstraction for additional SQL dialects

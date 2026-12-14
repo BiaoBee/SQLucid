@@ -5,7 +5,7 @@ import SQL
 
 @Schema
 struct Reply {
-  @Column(.primaryKey) let id: Int
+  @Column(.primaryKey, .autoIncrement) let id: Int
   @Column(references: Post.self, onDelete: .cascade) let post: Int
   @Column(references: Reply.self, onDelete: .setNull, onUpdate: .cascade) let parent: Int?
   @Column(references: User.self, column: "name") let author: String

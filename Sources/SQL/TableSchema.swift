@@ -16,6 +16,7 @@ public protocol ColumnRepresentable: Selectable {
   var sqlType: SQLType { get }
   var isNullable: Bool { get }
   var isUnique: Bool { get }
+  var isAutoIncrement: Bool { get }
   var defaultSQLValue: SQLValue? { get }
   /// The column this one references, if it is a foreign key.
   var foreignKey: ForeignKey? { get }
@@ -41,6 +42,7 @@ public struct Column<T: SQLRepresentable & Sendable>: ColumnRepresentable, SQLOp
   public let table: String?
   public let sqlType: SQLType = T.sqlType
   public private(set) var isUnique: Bool
+  public private(set) var isAutoIncrement = false
   public private(set) var defaultValue: T?
   public internal(set) var foreignKey: ForeignKey?
 
@@ -75,6 +77,15 @@ public struct Column<T: SQLRepresentable & Sendable>: ColumnRepresentable, SQLOp
   public func `default`(_ value: T) -> Column {
     var column = self
     column.defaultValue = value
+    return column
+  }
+}
+
+extension Column where T == Int {
+  /// Never gives a new row the id of a deleted one. The column must be the table's only primary key.
+  public func autoIncrement() -> Column {
+    var column = self
+    column.isAutoIncrement = true
     return column
   }
 }

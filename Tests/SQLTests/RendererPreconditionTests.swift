@@ -32,6 +32,15 @@ struct RendererPreconditionTests {
     }
   }
 
+  @Test("AUTOINCREMENT on a column that isn't the only primary key stops")
+  func testAutoIncrementWithoutPrimaryKey() async {
+    let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
+      let schema = TableSchema(name: "t", columns: [Column<Int>(name: "a").autoIncrement()])
+      _ = try? SQLRenderer().renderCreateTable(schema)
+    }
+    expectStopMessage(result, "AUTOINCREMENT column 'a' must be the only PRIMARY KEY column")
+  }
+
   @Test("CREATE INDEX without columns stops")
   func testCreateIndexWithoutColumns() async {
     await #expect(processExitsWith: .failure) {

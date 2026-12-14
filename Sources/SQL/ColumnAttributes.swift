@@ -5,11 +5,15 @@
 //  Created by Biao Luo on 23/04/2026.
 //
 
-/// A constraint on a `@Column` property: `@Column(.primaryKey)` or `@Column(.unique)`. Whether a
-/// column is nullable comes from its property's type.
+/// A constraint on a `@Column` property, such as `@Column(.primaryKey)` or `@Column(.unique)`.
+/// Whether a column is nullable comes from its property's type.
 public enum ColumnFlag: Sendable, Equatable {
   case primaryKey
   case unique
+  /// Never gives a new row the id of a deleted one: `@Column(.primaryKey, .autoIncrement)`. It needs
+  /// an `Int` that is the table's only primary key. Without it, SQLite already generates the id of
+  /// a row inserted without one, but can reuse the id of a deleted row.
+  case autoIncrement
 
   /// Nullability comes from the property's type, so this flag is gone.
   @available(*, unavailable, message: "make the property optional instead, such as 'let age: Int?'")

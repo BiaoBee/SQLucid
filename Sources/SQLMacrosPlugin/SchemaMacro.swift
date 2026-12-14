@@ -43,18 +43,29 @@ public struct SchemaMacro: MemberMacro {
 
     let primaryKeyColumns = try resolvePrimaryKey(options: options, columns: columns, node: node)
 
+    if let column = columns.first(where: \.isAutoIncrement),
+      primaryKeyColumns != [column.columnName]
+    {
+      throw macroError(
+        ".autoIncrement needs the table's only primary key: @Column(.primaryKey, .autoIncrement)",
+        at: column.sourceNode
+      )
+    }
+
     let columnMembers = columns.map { column -> DeclSyntax in
       let defaultSuffix = column.defaultExpression.map { ".default(\($0))" } ?? ""
       let referencesSuffix = column.referencesCall ?? ""
       let uniqueSuffix = column.isUnique ? ".unique()" : ""
       // The column's type carries its nullability, so every optional spelling becomes `T?`.
       let columnType = column.isOptional ? "\(column.type)?" : column.type
-      // A foreign key's type is written out, so that a mistake in the reference is one error and
-      // not one for each use of the column.
-      let annotation = column.referencesCall == nil ? "" : ": Column<\(columnType)>"
+      let autoIncrementSuffix = column.isAutoIncrement ? ".autoIncrement()" : ""
+      // The type is written out when a call after it depends on it, so that a mistake there is one
+      // error and not one for each use of the column.
+      let needsType = column.referencesCall != nil || column.isAutoIncrement
+      let annotation = needsType ? ": Column<\(columnType)>" : ""
       return DeclSyntax(
         stringLiteral:
-          "\(accessPrefix)static let \(column.propertyName)\(annotation) = Column<\(columnType)>(name: \(swiftStringLiteral(column.columnName)), table: \(swiftStringLiteral(tableName)))\(uniqueSuffix)\(defaultSuffix)\(referencesSuffix)"
+          "\(accessPrefix)static let \(column.propertyName)\(annotation) = Column<\(columnType)>(name: \(swiftStringLiteral(column.columnName)), table: \(swiftStringLiteral(tableName)))\(autoIncrementSuffix)\(uniqueSuffix)\(defaultSuffix)\(referencesSuffix)"
       )
     }
 

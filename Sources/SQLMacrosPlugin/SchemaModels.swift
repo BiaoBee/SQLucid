@@ -22,6 +22,7 @@ struct StoredColumn {
   let isOptional: Bool
   let isUnique: Bool
   let isPrimaryKey: Bool
+  let isAutoIncrement: Bool
   let defaultExpression: String?
   /// The call that makes the column a foreign key, such as `.references(User.id)`.
   let referencesCall: String?
@@ -33,6 +34,7 @@ struct AttributeFlags {
   var explicitName: String?
   var isUnique = false
   var isPrimaryKey = false
+  var isAutoIncrement = false
   var defaultExpression: String?
   var foreignKey = ForeignKeyOptions()
   var sourceNode: Syntax?

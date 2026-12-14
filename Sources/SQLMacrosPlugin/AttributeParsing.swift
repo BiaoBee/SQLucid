@@ -199,6 +199,7 @@ func storedColumns(in structDecl: StructDeclSyntax) throws -> [StoredColumn] {
           isOptional: isOptional,
           isUnique: attributeFlags.isUnique,
           isPrimaryKey: attributeFlags.isPrimaryKey,
+          isAutoIncrement: attributeFlags.isAutoIncrement,
           // A nil default is the same as having no default: the column is NULL when omitted.
           defaultExpression: attributeFlags.defaultExpression == "nil"
             ? nil : attributeFlags.defaultExpression,
@@ -323,13 +324,15 @@ func applyColumnFlag(_ expression: ExprSyntax, to flags: inout AttributeFlags) t
     flags.isPrimaryKey = true
   case "unique":
     flags.isUnique = true
+  case "autoIncrement":
+    flags.isAutoIncrement = true
   case "nullable":
     // `ColumnFlag.nullable` is unavailable, so the compiler already reports it with a message
     // saying what to write instead. Reporting it here too would show the error twice.
     break
   default:
     throw macroError(
-      "@Column flags must be written directly: .primaryKey or .unique",
+      "@Column flags must be written directly: .primaryKey, .unique or .autoIncrement",
       at: Syntax(expression)
     )
   }

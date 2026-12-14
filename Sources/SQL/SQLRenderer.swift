@@ -51,6 +51,9 @@ public struct SQLRenderer: Sendable {
         "ALTER TABLE \(renderIdentifier(statement.tableName)) RENAME COLUMN \(renderIdentifier(oldName)) TO \(renderIdentifier(newName))"
     case .addColumn(let column):
       guard !column.isUnique else { throw SQLRenderError.uniqueColumnAdded(column: column.name) }
+      guard !column.isAutoIncrement else {
+        throw SQLRenderError.autoIncrementColumnAdded(column: column.name)
+      }
       guard column.foreignKey == nil || (column.defaultSQLValue ?? .null) == .null else {
         throw SQLRenderError.foreignKeyWithDefaultAdded(column: column.name)
       }
@@ -74,12 +77,21 @@ public struct SQLRenderer: Sendable {
       precondition(!column.isNullable, "PRIMARY KEY column '\(name)' cannot be optional")
     }
 
+    // SQLite takes AUTOINCREMENT only on the column itself, together with its PRIMARY KEY.
+    let autoIncrement = schema.columns.first(where: \.isAutoIncrement)
+    if let autoIncrement {
+      precondition(
+        schema.primaryKey == [autoIncrement.name],
+        "AUTOINCREMENT column '\(autoIncrement.name)' must be the only PRIMARY KEY column of table '\(schema.name)'"
+      )
+    }
+
     let ifNotExists = schema.ifNotExists ? " IF NOT EXISTS" : ""
 
     let columnDefinitions = try schema.columns.map(renderColumnDefinition).joined(separator: ", ")
 
     var parts: [String] = [columnDefinitions]
-    if !schema.primaryKey.isEmpty {
+    if !schema.primaryKey.isEmpty && autoIncrement == nil {
       let pkColumns = schema.primaryKey.map(renderIdentifier).joined(separator: ", ")
       parts.append("PRIMARY KEY (\(pkColumns))")
     }
@@ -446,6 +458,10 @@ public struct SQLRenderer: Sendable {
 
     if !column.isNullable {
       parts.append("NOT NULL")
+    }
+
+    if column.isAutoIncrement {
+      parts.append("PRIMARY KEY AUTOINCREMENT")
     }
 
     if column.isUnique {

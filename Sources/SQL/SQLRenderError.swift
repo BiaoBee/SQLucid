@@ -30,6 +30,9 @@ public enum SQLRenderError: Error, Equatable, Sendable, CustomStringConvertible 
   case negativeRowCount(clause: String, count: Int)
   /// `ADD COLUMN` named a `UNIQUE` column, which SQLite can't add to an existing table.
   case uniqueColumnAdded(column: String)
+  /// `ADD COLUMN` named an `AUTOINCREMENT` column, a primary key, which SQLite can't add to an
+  /// existing table.
+  case autoIncrementColumnAdded(column: String)
   /// `ADD COLUMN` named a foreign key with a default. With foreign keys on, SQLite can't add one to
   /// a table that has rows. Make the column optional, with no default.
   case foreignKeyWithDefaultAdded(column: String)
@@ -59,6 +62,8 @@ public enum SQLRenderError: Error, Equatable, Sendable, CustomStringConvertible 
       "\(clause) can't be negative: \(count)"
     case .uniqueColumnAdded(let column):
       "SQLite cannot add a UNIQUE column: '\(column)'"
+    case .autoIncrementColumnAdded(let column):
+      "SQLite cannot add a PRIMARY KEY column: '\(column)'"
     case .foreignKeyWithDefaultAdded(let column):
       "SQLite cannot add a foreign key column with a default: '\(column)'. Make it optional, with no default"
     case .tooManyParameters(let count, let limit):

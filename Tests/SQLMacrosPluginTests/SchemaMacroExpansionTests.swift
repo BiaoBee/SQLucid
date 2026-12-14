@@ -482,6 +482,90 @@ struct SchemaMacroExpansionTests {
     )
   }
 
+  @Test(".autoIncrement generates a typed column")
+  func testAutoIncrement() {
+    expectExpansion(
+      """
+      @Schema
+      struct Book {
+          @Column(.primaryKey, .autoIncrement) let id: Int
+      }
+      """,
+      expanded: """
+        struct Book {
+            let id: Int
+
+            static let id: Column<Int> = Column<Int>(name: "id", table: "book").autoIncrement()
+
+            static let schema = TableSchema(name: "book", columns: [id], primaryKey: ["id"], ifNotExists: false)
+
+            struct Aliased: SQLTableAlias {
+                typealias Table = Book
+                let sqlAlias: String
+                var id: Column<Int> {
+                    Column<Int>(name: "id", table: sqlAlias)
+                }
+            }
+
+            static func `as`(_ alias: String) -> Aliased {
+                Aliased(sqlAlias: alias)
+            }
+
+            struct Values<_Mode>: SQLColumnValues {
+                var _assignments: [ColumnAssignment] = []
+                init() {
+                }
+                @available(*, unavailable, message: "'id' is a column of type Int")
+                static func id<T>(_ value: T) -> Values {
+                    Values()
+                }
+                @available(*, unavailable, message: "'id' is a column of type Int")
+                func id<T>(_ value: T) -> Values {
+                    Values()
+                }
+                static func id(_ value: Int) -> Values {
+                    Values().id(value)
+                }
+                func id(_ value: Int) -> Values {
+                    _setting(Book.id.set(value))
+                }
+                static func id(_ value: some SQLOperand<Int>) -> Values where _Mode == SQLWrite.Update {
+                    Values().id(value)
+                }
+                func id(_ value: some SQLOperand<Int>) -> Values where _Mode == SQLWrite.Update {
+                    _setting(Book.id.set(value))
+                }
+                @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+                static func id(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                    Values()
+                }
+                @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+                func id(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                    Values()
+                }
+            }
+
+            typealias InsertValues = Values<SQLWrite.Insert>
+
+            typealias UpdateValues = Values<SQLWrite.Update>
+
+            struct Columns: SQLTableColumns {
+                let _column: any ColumnRepresentable
+                private init(_ column: any ColumnRepresentable) {
+                    _column = column
+                }
+                static var id: Columns {
+                    Columns(Book.id)
+                }
+            }
+        }
+
+        extension Book: SQLTable, SQLWritableTable {
+        }
+        """
+    )
+  }
+
   @Test("references: generates a typed column that references another")
   func testReferences() {
     expectExpansion(
@@ -1242,7 +1326,7 @@ private let invalidCases: [InvalidMacroCase] = [
     "flag passed through a variable",
     member: "@Column(flag) let v: Int",
     expandedMember: "let v: Int",
-    message: "@Column flags must be written directly: .primaryKey or .unique",
+    message: "@Column flags must be written directly: .primaryKey, .unique or .autoIncrement",
     column: 13
   ),
   schemaError(
@@ -1467,6 +1551,36 @@ private let invalidCases: [InvalidMacroCase] = [
     message:
       "@Schema can't be used on a private struct nested in another type: make it fileprivate",
     line: 2,
+    column: 5
+  ),
+
+  // Autoincrement
+  schemaError(
+    "autoIncrement without primaryKey",
+    member: "@Column(.autoIncrement) let v: Int",
+    expandedMember: "let v: Int",
+    message:
+      ".autoIncrement needs the table's only primary key: @Column(.primaryKey, .autoIncrement)",
+    column: 5
+  ),
+  InvalidMacroCase(
+    name: "autoIncrement in a composite primary key",
+    source: """
+      @Schema
+      struct A {
+          @Column(.primaryKey, .autoIncrement) let v: Int
+          @Column(.primaryKey) let w: Int
+      }
+      """,
+    expanded: """
+      struct A {
+          let v: Int
+          let w: Int
+      }
+      """,
+    message:
+      ".autoIncrement needs the table's only primary key: @Column(.primaryKey, .autoIncrement)",
+    line: 3,
     column: 5
   ),
 

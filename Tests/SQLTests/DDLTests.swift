@@ -28,6 +28,21 @@ struct DDLTests {
     )
   }
 
+  @Test("AUTOINCREMENT renders on the column, in place of the table's PRIMARY KEY")
+  func testAutoIncrement() throws {
+    let id = Column<Int>(name: "id").autoIncrement()
+    let logs = TableSchema(
+      name: "logs", columns: [id, Column<String>(name: "text")], primaryKey: ["id"])
+
+    #expect(
+      try SQLRenderer().renderCreateTable(logs)
+        == "CREATE TABLE \"logs\" (\"id\" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \"text\" TEXT NOT NULL)"
+    )
+    #expect(throws: SQLRenderError.autoIncrementColumnAdded(column: "id")) {
+      try SQLRenderer().render(logs.addColumn(id, default: 0))
+    }
+  }
+
   @Test("CREATE TABLE renders a composite primary key")
   func testCreateTableWithCompositePrimaryKey() async throws {
     let userId = Column<Int>(name: "user_id")

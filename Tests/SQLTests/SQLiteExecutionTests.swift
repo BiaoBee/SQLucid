@@ -157,6 +157,12 @@
       @Column let delta: Int?
     }
 
+    @Schema(name: "tickets")
+    struct Ticket {
+      @Column(.primaryKey, .autoIncrement) let id: Int
+      @Column let title: String
+    }
+
     @Schema(name: "folders")
     struct Folder {
       @Column(.primaryKey) let id: Int
@@ -1373,6 +1379,23 @@
         try database.run(
           "ALTER TABLE folders ADD COLUMN other INTEGER DEFAULT 1 REFERENCES folders (id)")
       }
+    }
+
+    @Test("AUTOINCREMENT doesn't reuse the id of a deleted row, and a plain primary key does")
+    func testAutoIncrement() throws {
+      let database = try makeDatabaseWithUsers()
+      try database.run(renderer.renderCreateTable(Ticket.schema))
+
+      for title in ["a", "b"] {
+        try database.run(renderer.render(Ticket.insert { .title(title) }))
+      }
+      try database.run(renderer.render(Ticket.delete(where: Ticket.id == 2)))
+      try database.run(renderer.render(Ticket.insert { .title("c") }))
+      #expect(try database.run("SELECT id, title FROM tickets") == [["1", "a"], ["3", "c"]])
+
+      try database.run(renderer.render(User.delete(where: User.id == 2)))
+      try database.run(renderer.render(User.insert { .email("c@example.com") }))
+      #expect(try database.run("SELECT id FROM users") == [["1"], ["2"]])
     }
 
     @Test("Hostile text and identifiers are stored as plain data")
