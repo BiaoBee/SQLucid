@@ -482,6 +482,96 @@ struct SchemaMacroExpansionTests {
     )
   }
 
+  @Test("references: generates a typed column that references another")
+  func testReferences() {
+    expectExpansion(
+      """
+      @Schema
+      struct A {
+          @Column(references: Outer.B.self, column: "code", onDelete: .setNull, onUpdate: .cascade) let v: String?
+      }
+      """,
+      expanded: """
+        struct A {
+            let v: String?
+
+            static let v: Column<String?> = Column<String?>(name: "v", table: "a").references(Outer.B.code, onDelete: .setNull, onUpdate: .cascade)
+
+            static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
+
+            struct Aliased: SQLTableAlias {
+                typealias Table = A
+                let sqlAlias: String
+                var v: Column<String?> {
+                    Column<String?>(name: "v", table: sqlAlias)
+                }
+            }
+
+            static func `as`(_ alias: String) -> Aliased {
+                Aliased(sqlAlias: alias)
+            }
+
+            struct Values<_Mode>: SQLColumnValues {
+                var _assignments: [ColumnAssignment] = []
+                init() {
+                }
+                @available(*, unavailable, message: "'v' is a column of type String?")
+                static func v<T>(_ value: T) -> Values {
+                    Values()
+                }
+                @available(*, unavailable, message: "'v' is a column of type String?")
+                func v<T>(_ value: T) -> Values {
+                    Values()
+                }
+                static func v(_ value: String?) -> Values {
+                    Values().v(value)
+                }
+                func v(_ value: String?) -> Values {
+                    _setting(A.v.set(value))
+                }
+                static func v(_ value: some SQLOperand<String?>) -> Values where _Mode == SQLWrite.Update {
+                    Values().v(value)
+                }
+                func v(_ value: some SQLOperand<String?>) -> Values where _Mode == SQLWrite.Update {
+                    _setting(A.v.set(value))
+                }
+                static func v(_ value: some SQLOperand<String>) -> Values where _Mode == SQLWrite.Update {
+                    Values().v(value)
+                }
+                func v(_ value: some SQLOperand<String>) -> Values where _Mode == SQLWrite.Update {
+                    _setting(A.v.set(value))
+                }
+                @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+                static func v(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                    Values()
+                }
+                @available(*, unavailable, message: "an insert takes values, not columns or expressions: it has no row to read them from")
+                func v(_ value: some SQLOperand) -> Values where _Mode == SQLWrite.Insert {
+                    Values()
+                }
+            }
+
+            typealias InsertValues = Values<SQLWrite.Insert>
+
+            typealias UpdateValues = Values<SQLWrite.Update>
+
+            struct Columns: SQLTableColumns {
+                let _column: any ColumnRepresentable
+                private init(_ column: any ColumnRepresentable) {
+                    _column = column
+                }
+                static var v: Columns {
+                    Columns(A.v)
+                }
+            }
+        }
+
+        extension A: SQLTable, SQLWritableTable {
+        }
+        """
+    )
+  }
+
   @Test("A backticked property maps to an unescaped column name")
   func testBacktickedProperty() {
     expectExpansion(
@@ -1377,6 +1467,65 @@ private let invalidCases: [InvalidMacroCase] = [
     message:
       "@Schema can't be used on a private struct nested in another type: make it fileprivate",
     line: 2,
+    column: 5
+  ),
+
+  // Foreign keys
+  schemaError(
+    "references that is not a type",
+    member: #"@Column(references: b) let v: Int"#,
+    expandedMember: "let v: Int",
+    message: "@Column references must name a table's type, such as User.self",
+    column: 25
+  ),
+  schemaError(
+    "column that is not a property name",
+    member: #"@Column(references: B.self, column: "a b") let v: Int"#,
+    expandedMember: "let v: Int",
+    message:
+      #"@Column column must be the name of a property of the referenced table, such as "id""#,
+    column: 41
+  ),
+  schemaError(
+    "onDelete from a constant",
+    member: #"@Column(references: B.self, onDelete: action) let v: Int"#,
+    expandedMember: "let v: Int",
+    message: "@Column onDelete must be written directly, such as .cascade",
+    column: 43
+  ),
+  schemaError(
+    "onUpdate with an unknown action",
+    member: #"@Column(references: B.self, onUpdate: .none) let v: Int"#,
+    expandedMember: "let v: Int",
+    message: "@Column onUpdate must be written directly, such as .cascade",
+    column: 43
+  ),
+  schemaError(
+    "onDelete without references",
+    member: #"@Column(onDelete: .cascade) let v: Int"#,
+    expandedMember: "let v: Int",
+    message: "column:, onDelete: and onUpdate: need references:",
+    column: 5
+  ),
+  schemaError(
+    "column without references",
+    member: #"@Column(column: "id") let v: Int"#,
+    expandedMember: "let v: Int",
+    message: "column:, onDelete: and onUpdate: need references:",
+    column: 5
+  ),
+  schemaError(
+    "setNull on a non-optional",
+    member: #"@Column(references: B.self, onDelete: .setNull) let v: Int"#,
+    expandedMember: "let v: Int",
+    message: "onDelete: .setNull needs an optional property",
+    column: 5
+  ),
+  schemaError(
+    "setDefault without a default",
+    member: #"@Column(references: B.self, onUpdate: .setDefault) let v: Int"#,
+    expandedMember: "let v: Int",
+    message: "onUpdate: .setDefault needs a default: or an optional property",
     column: 5
   ),
 

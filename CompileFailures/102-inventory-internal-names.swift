@@ -36,6 +36,8 @@ func becomesInternal(insert: InsertStatement<User>, query: Query) {
   _ = query.having  // error
   _ = query.limited  // error
   _ = LimitClause.self  // error
+  _ = User.id.foreignKey?.target  // error
+  _ = ForeignKeyAction.cascade.sqlToken  // error
   _ = TableSource.self  // error
   _ = User.schema.select()  // error
   _ = User.schema.aliased("u")  // error

@@ -45,12 +45,16 @@ public struct SchemaMacro: MemberMacro {
 
     let columnMembers = columns.map { column -> DeclSyntax in
       let defaultSuffix = column.defaultExpression.map { ".default(\($0))" } ?? ""
+      let referencesSuffix = column.referencesCall ?? ""
       let uniqueSuffix = column.isUnique ? ".unique()" : ""
       // The column's type carries its nullability, so every optional spelling becomes `T?`.
       let columnType = column.isOptional ? "\(column.type)?" : column.type
+      // A foreign key's type is written out, so that a mistake in the reference is one error and
+      // not one for each use of the column.
+      let annotation = column.referencesCall == nil ? "" : ": Column<\(columnType)>"
       return DeclSyntax(
         stringLiteral:
-          "\(accessPrefix)static let \(column.propertyName) = Column<\(columnType)>(name: \(swiftStringLiteral(column.columnName)), table: \(swiftStringLiteral(tableName)))\(uniqueSuffix)\(defaultSuffix)"
+          "\(accessPrefix)static let \(column.propertyName)\(annotation) = Column<\(columnType)>(name: \(swiftStringLiteral(column.columnName)), table: \(swiftStringLiteral(tableName)))\(uniqueSuffix)\(defaultSuffix)\(referencesSuffix)"
       )
     }
 

@@ -1,6 +1,7 @@
 #!/bin/sh
 # Checks that each case in CompileFailures/ fails to compile, with its expected error, and with an
-# error on each line that ends in `// error`.
+# error on each line that ends in `// error`. The expected error can also be in the code `@Schema`
+# generates for the case.
 # A test target can't contain code that doesn't compile, so these run outside `swift test`.
 #
 # Usage: Scripts/check-compile-failures.sh
@@ -32,7 +33,7 @@ for case in "$dir"/[0-9]*.swift; do
   if output=$(typecheck "$case"); then
     echo "FAIL $case compiled"
     failures=$((failures + 1))
-  elif ! printf '%s\n' "$output" | grep "^$case:[0-9]*:[0-9]*: error: " | grep -qF -- "$expected"; then
+  elif ! printf '%s\n' "$output" | grep -E "^($case|macro expansion @Schema):[0-9]+:[0-9]+: error: " | grep -qF -- "$expected"; then
     echo "FAIL $case did not report: $expected"
     printf '%s\n' "$output" | grep "error: " | sed 's/^/     /'
     failures=$((failures + 1))

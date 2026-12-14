@@ -17,6 +17,8 @@ public protocol ColumnRepresentable: Selectable {
   var isNullable: Bool { get }
   var isUnique: Bool { get }
   var defaultSQLValue: SQLValue? { get }
+  /// The column this one references, if it is a foreign key.
+  var foreignKey: ForeignKey? { get }
 }
 
 extension ColumnRepresentable {
@@ -38,8 +40,9 @@ public struct Column<T: SQLRepresentable & Sendable>: ColumnRepresentable, SQLOp
   public let name: String
   public let table: String?
   public let sqlType: SQLType = T.sqlType
-  public let isUnique: Bool
-  public let defaultValue: T?
+  public private(set) var isUnique: Bool
+  public private(set) var defaultValue: T?
+  public internal(set) var foreignKey: ForeignKey?
 
   /// True when `T` is optional, such as `Column<String?>`. The type is the only source of
   /// nullability, so `Column<String>` is `NOT NULL`.
@@ -64,23 +67,16 @@ public struct Column<T: SQLRepresentable & Sendable>: ColumnRepresentable, SQLOp
   }
 
   public func unique(_ isUnique: Bool = true) -> Column {
-    Column(
-      name: name,
-      table: table,
-      isUnique: isUnique,
-      defaultValue: defaultValue
-    )
+    var column = self
+    column.isUnique = isUnique
+    return column
   }
 
   public func `default`(_ value: T) -> Column {
-    Column(
-      name: name,
-      table: table,
-      isUnique: isUnique,
-      defaultValue: value
-    )
+    var column = self
+    column.defaultValue = value
+    return column
   }
-
 }
 
 /// A table: its name, columns and primary key. `@Schema` generates one as `User.schema`, and it

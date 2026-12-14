@@ -157,6 +157,19 @@
       @Column let delta: Int?
     }
 
+    @Schema(name: "folders")
+    struct Folder {
+      @Column(.primaryKey) let id: Int
+      @Column(references: Folder.self, onDelete: .cascade, onUpdate: .cascade) let parent: Int?
+    }
+
+    @Schema(name: "files")
+    struct File {
+      @Column(.primaryKey) let id: Int
+      @Column(references: Folder.self, onDelete: .setNull) let folder: Int?
+      @Column(default: 1, references: Folder.self, onDelete: .setDefault) let backup: Int
+    }
+
     private let renderer = SQLRenderer()
 
     private func makeDatabaseWithSamples() throws -> SQLiteDatabase {
@@ -1296,6 +1309,70 @@
           User.insert { .id(2).email("b@example.com").age(5) }
             .onConflictUpdate(columns: .id) { old, excluded in .age(old.age + excluded.age) }))
       #expect(try database.run("SELECT age FROM users ORDER BY id") == [["31"], ["22"]])
+    }
+
+    /// Folder 1, and folder 2 with folder 3 inside it.
+    private func makeDatabaseWithFolders() throws -> SQLiteDatabase {
+      let database = try SQLiteDatabase()
+      try database.run("PRAGMA foreign_keys = ON")
+      // A table can be created before the one it references.
+      try database.run(renderer.renderCreateTable(File.schema))
+      try database.run(renderer.renderCreateTable(Folder.schema))
+      // swift-format-ignore
+      try database.run(
+        renderer.render(
+          Folder.insert([(1, nil), (2, nil), (3, 2)] as [(Int, Int?)]) { folder in
+            .id(folder.0)
+            .parent(folder.1)
+          }))
+      return database
+    }
+
+    @Test("A foreign key rejects a missing row, and accepts NULL")
+    func testForeignKeyEnforced() throws {
+      let database = try makeDatabaseWithFolders()
+
+      try database.run(renderer.render(File.insert { .id(1).folder(nil) }))
+      let error = #expect(throws: SQLiteError.self) {
+        try database.run(renderer.render(File.insert { .id(2).folder(99) }))
+      }
+      #expect(error?.description.contains("FOREIGN KEY constraint failed") == true)
+    }
+
+    @Test("Foreign key actions cascade, set NULL and set the default")
+    func testForeignKeyActions() throws {
+      let database = try makeDatabaseWithFolders()
+      try database.run(renderer.render(File.insert { .id(1).folder(3).backup(2) }))
+
+      // Folder 3 goes with its parent, so the file loses its folder and gets the default backup.
+      try database.run(renderer.render(Folder.delete(where: Folder.id == 2)))
+      #expect(try database.run("SELECT id FROM folders") == [["1"]])
+      #expect(try database.run("SELECT folder, backup FROM files") == [[nil, "1"]])
+
+      // The default must still exist, so folder 1 can't go while a file needs it.
+      #expect(throws: SQLiteError.self) {
+        try database.run(renderer.render(Folder.delete(where: Folder.id == 1)))
+      }
+
+      try database.run(renderer.render(Folder.insert { .id(4).parent(nil) }))
+      try database.run(renderer.render(Folder.insert { .id(5).parent(4) }))
+      try database.run(renderer.render(Folder.update(where: Folder.id == 4) { .id(40) }))
+      #expect(try database.run("SELECT parent FROM folders WHERE id = 5") == [["40"]])
+    }
+
+    @Test("A foreign key column is added to a table with rows only without a default")
+    func testAddForeignKeyColumn() throws {
+      let database = try makeDatabaseWithFolders()
+
+      let column = Column<Int?>(name: "link").references(Folder.id)
+      try database.run(renderer.render(Folder.schema.addColumn(column)))
+      #expect(try database.run("SELECT link FROM folders WHERE id = 1") == [[nil]])
+
+      // What `render` throws on, written by hand.
+      #expect(throws: SQLiteError.self) {
+        try database.run(
+          "ALTER TABLE folders ADD COLUMN other INTEGER DEFAULT 1 REFERENCES folders (id)")
+      }
     }
 
     @Test("Hostile text and identifiers are stored as plain data")

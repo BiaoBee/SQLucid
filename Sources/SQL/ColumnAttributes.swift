@@ -26,9 +26,24 @@ public enum ColumnFlag: Sendable, Equatable {
 /// ```
 ///
 /// `name:` overrides the SQL column name, which is otherwise the property's name.
+///
+/// `references:` makes the column a foreign key to another table, or to its own:
+///
+/// ```swift
+/// @Column(name: "user_id", references: User.self, onDelete: .cascade) let userId: Int
+/// @Column(references: Country.self, column: "code") let country: String?
+/// ```
+///
+/// `column:` is the name of the referenced property, checked at compile time along with its type.
+/// It must be a primary key or `UNIQUE`. SQLite enforces foreign keys only on connections that have
+/// run `PRAGMA foreign_keys = ON`.
 @attached(peer, names: arbitrary)
 public macro Column(
   name: String? = nil,
   _ flags: ColumnFlag...,
-  `default`: Any? = nil
+  `default`: Any? = nil,
+  references: (any SQLTable.Type)? = nil,
+  column: String = "id",
+  onDelete: ForeignKeyAction? = nil,
+  onUpdate: ForeignKeyAction? = nil
 ) = #externalMacro(module: "SQLMacrosPlugin", type: "ColumnMacro")

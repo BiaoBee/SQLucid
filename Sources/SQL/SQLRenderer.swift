@@ -51,6 +51,9 @@ public struct SQLRenderer: Sendable {
         "ALTER TABLE \(renderIdentifier(statement.tableName)) RENAME COLUMN \(renderIdentifier(oldName)) TO \(renderIdentifier(newName))"
     case .addColumn(let column):
       guard !column.isUnique else { throw SQLRenderError.uniqueColumnAdded(column: column.name) }
+      guard column.foreignKey == nil || (column.defaultSQLValue ?? .null) == .null else {
+        throw SQLRenderError.foreignKeyWithDefaultAdded(column: column.name)
+      }
       precondition(
         column.isNullable || column.defaultSQLValue != nil,
         "SQLite cannot add a NOT NULL column without a default: '\(column.name)'"
@@ -453,7 +456,34 @@ public struct SQLRenderer: Sendable {
       try parts.append("DEFAULT \(renderLiteral(defaultValue))")
     }
 
+    if let foreignKey = column.foreignKey {
+      parts.append(renderForeignKey(foreignKey, of: column))
+    }
+
     return parts.joined(separator: " ")
+  }
+
+  private func renderForeignKey(_ foreignKey: ForeignKey, of column: any ColumnRepresentable)
+    -> String
+  {
+    let actions = [("ON DELETE", foreignKey.onDelete), ("ON UPDATE", foreignKey.onUpdate)]
+    let target = foreignKey.target()
+    guard let table = target.table else {
+      preconditionFailure(
+        "'\(column.name)' references '\(target.name)', a column without a table: give it a table:")
+    }
+    var sql = "REFERENCES \(renderIdentifier(table)) (\(renderIdentifier(target.name)))"
+    for case (let event, let action?) in actions {
+      // The macro reports these two at compile time, so only a hand-written schema gets here.
+      precondition(
+        action != .setNull || column.isNullable,
+        "\(event) SET NULL needs an optional column: '\(column.name)'")
+      precondition(
+        action != .setDefault || column.isNullable || column.defaultSQLValue != nil,
+        "\(event) SET DEFAULT needs a default or an optional column: '\(column.name)'")
+      sql += " \(event) \(action.sqlToken)"
+    }
+    return sql
   }
 
   private func renderLiteral(_ literal: SQLValue) throws -> String {

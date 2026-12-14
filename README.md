@@ -110,6 +110,7 @@ Only properties annotated with `@Column` are included in the generated schema. `
 - `.primaryKey`
 - `.unique`
 - `default:`
+- `references:`, with `column:`, `onDelete:` and `onUpdate:`: see [Foreign keys](#foreign-keys)
 
 A column is nullable when its property is optional, such as `let age: Int?`, and `NOT NULL` otherwise. A primary key can't be optional.
 
@@ -130,6 +131,31 @@ struct Membership {
   @Column let role: String
 }
 ```
+
+### Foreign keys
+
+`references:` makes a column a foreign key to another table, or to its own:
+
+```swift
+@Schema(name: "comments")
+struct Comment {
+  @Column(.primaryKey) let id: Int
+  @Column(name: "user_id", references: User.self, onDelete: .cascade) let userId: Int
+  @Column(name: "reply_to", references: Comment.self, onDelete: .setNull) let replyTo: Int?
+  @Column(name: "author_email", references: User.self, column: "email") let authorEmail: String
+}
+// … "user_id" INTEGER NOT NULL REFERENCES "users" ("id") ON DELETE CASCADE, …
+```
+
+**SQLite ignores foreign keys until a connection runs `PRAGMA foreign_keys = ON`.** Run it each time you open the database. This library doesn't open connections, so it can't do it for you.
+
+- `column:` is the Swift name of the referenced property, `"id"` unless you say otherwise. The compiler checks that it exists and has the same type, apart from being optional
+- The referenced column must be a primary key on its own, or `.unique`. This isn't checked when you compile: SQLite reports a `foreign key mismatch` when you write to the table
+- `onDelete:` and `onUpdate:` say what happens to this row when the referenced one is deleted or its column changes: `.cascade`, `.restrict`, `.setNull`, `.setDefault` or `.noAction`, which is what SQLite does without one. `.setNull` needs an optional property, and `.setDefault` a `default:` or an optional one. Both are checked at compile time
+- SQLite doesn't index a foreign key by itself. Add an index when the table is large, so that deleting a referenced row doesn't scan it: `Comment.index(name: "comments_user", columns: .userId)`
+- `ADD COLUMN` takes a foreign key only without a default, so it must be optional. Otherwise `render` throws `SQLRenderError.foreignKeyWithDefaultAdded`
+
+In a hand-written schema, call `references` on the column: `Column<Int>(name: "user_id").references(User.id, onDelete: .cascade)`.
 
 ## Building Expressions
 
@@ -631,7 +657,7 @@ What the library can write today, against SQLite's syntax:
 | `INSERT` | one or many rows, `DEFAULT VALUES`, `OR REPLACE`, `OR IGNORE`, `ON CONFLICT` with `DO NOTHING` or `DO UPDATE SET` | `INSERT … SELECT`, `OR ABORT`, `OR FAIL`, `OR ROLLBACK`, `WHERE` in an upsert, `RETURNING` |
 | `UPDATE` | `SET` from values and the old row, `WHERE`, every `OR` mode | `UPDATE … FROM`, `RETURNING` |
 | `DELETE` | `WHERE` | `RETURNING` |
-| Tables | `CREATE TABLE` with `IF NOT EXISTS`, `NOT NULL`, `UNIQUE`, `DEFAULT` and single or composite `PRIMARY KEY`, `DROP TABLE` | `AUTOINCREMENT`, foreign keys, `CHECK`, generated columns, `STRICT`, `WITHOUT ROWID`, temporary tables |
+| Tables | `CREATE TABLE` with `IF NOT EXISTS`, `NOT NULL`, `UNIQUE`, `DEFAULT`, single or composite `PRIMARY KEY`, and `REFERENCES` with `ON DELETE` and `ON UPDATE`, `DROP TABLE` | `AUTOINCREMENT`, foreign keys of several columns, `DEFERRABLE`, `CHECK`, generated columns, `STRICT`, `WITHOUT ROWID`, temporary tables |
 | `ALTER TABLE` | `RENAME TO`, `RENAME COLUMN`, `ADD COLUMN` | `DROP COLUMN` |
 | Indexes | `CREATE INDEX` on columns, with `UNIQUE` and `IF NOT EXISTS`, `DROP INDEX` | partial indexes, indexes on expressions, `ASC` or `DESC` columns |
 | Everything else | | transactions, views, triggers, virtual tables, `PRAGMA` |
@@ -665,7 +691,7 @@ This is still an intentionally narrow DSL. Some notable gaps today:
 
 Natural next steps for the project are:
 
-- richer `@Column` options such as `autoIncrement` or foreign keys
+- richer `@Column` options such as `autoIncrement`
 - migration and schema diff support
 - broader query support such as `RETURNING` and subqueries
 - renderer abstraction for additional SQL dialects

@@ -183,6 +183,9 @@ func storedColumns(in structDecl: StructDeclSyntax) throws -> [StoredColumn] {
         )
       }
 
+      let referencesCall = try referencesCall(
+        for: attributeFlags, isOptional: isOptional, at: sourceNode)
+
       let columnName = attributeFlags.explicitName ?? unescapedName
       if !seenColumnNames.insert(columnName).inserted {
         throw macroError("duplicate column name '\(columnName)'", at: sourceNode)
@@ -199,6 +202,7 @@ func storedColumns(in structDecl: StructDeclSyntax) throws -> [StoredColumn] {
           // A nil default is the same as having no default: the column is NULL when omitted.
           defaultExpression: attributeFlags.defaultExpression == "nil"
             ? nil : attributeFlags.defaultExpression,
+          referencesCall: referencesCall,
           sourceNode: sourceNode
         )
       )
@@ -231,6 +235,28 @@ func attributeFlags(from attributes: [AttributeSyntax]) throws -> AttributeFlags
         flags.explicitName = name
       case "default":
         flags.defaultExpression = argument.expression.trimmedDescription
+      case "references":
+        guard let type = argument.expression.as(MemberAccessExprSyntax.self),
+          type.declName.baseName.text == "self", let base = type.base
+        else {
+          throw macroError(
+            "@Column references must name a table's type, such as User.self",
+            at: Syntax(argument.expression)
+          )
+        }
+        flags.foreignKey.table = base.trimmedDescription
+      case "column":
+        guard let name = stringLiteralValue(argument.expression), isPropertyName(name) else {
+          throw macroError(
+            "@Column column must be the name of a property of the referenced table, such as \"id\"",
+            at: Syntax(argument.expression)
+          )
+        }
+        flags.foreignKey.column = name
+      case "onDelete":
+        flags.foreignKey.onDelete = try foreignKeyAction(argument.expression, label: "onDelete")
+      case "onUpdate":
+        flags.foreignKey.onUpdate = try foreignKeyAction(argument.expression, label: "onUpdate")
       case nil:
         try applyColumnFlag(argument.expression, to: &flags)
       default:
@@ -240,6 +266,55 @@ func attributeFlags(from attributes: [AttributeSyntax]) throws -> AttributeFlags
   }
 
   return flags
+}
+
+private func isPropertyName(_ name: String) -> Bool {
+  guard let first = name.first, first.isLetter || first == "_" else {
+    return false
+  }
+  return name.allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" }
+}
+
+private let foreignKeyActions: Set<String> = [
+  "noAction", "restrict", "cascade", "setNull", "setDefault",
+]
+
+private func foreignKeyAction(_ expression: ExprSyntax, label: String) throws -> String {
+  guard let action = expression.as(MemberAccessExprSyntax.self)?.declName.baseName.text,
+    foreignKeyActions.contains(action)
+  else {
+    throw macroError(
+      "@Column \(label) must be written directly, such as .cascade", at: Syntax(expression))
+  }
+  return action
+}
+
+/// The call that makes the column a foreign key, or nil when it isn't one. It names the referenced
+/// column as code, `User.id`, so the compiler checks that it exists and has the same type.
+private func referencesCall(
+  for flags: AttributeFlags, isOptional: Bool, at node: Syntax
+) throws -> String? {
+  let options = flags.foreignKey
+  guard let table = options.table else {
+    if options.column != nil || options.onDelete != nil || options.onUpdate != nil {
+      throw macroError("column:, onDelete: and onUpdate: need references:", at: node)
+    }
+    return nil
+  }
+
+  var arguments = ["\(table).\(options.column ?? "id")"]
+  for (label, action) in [("onDelete", options.onDelete), ("onUpdate", options.onUpdate)] {
+    guard let action else { continue }
+    if action == "setNull" && !isOptional {
+      throw macroError("\(label): .setNull needs an optional property", at: node)
+    }
+    if action == "setDefault" && !isOptional && flags.defaultExpression == nil {
+      throw macroError(
+        "\(label): .setDefault needs a default: or an optional property", at: node)
+    }
+    arguments.append("\(label): .\(action)")
+  }
+  return ".references(\(arguments.joined(separator: ", ")))"
 }
 
 func applyColumnFlag(_ expression: ExprSyntax, to flags: inout AttributeFlags) throws {

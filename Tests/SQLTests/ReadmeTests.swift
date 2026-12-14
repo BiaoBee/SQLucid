@@ -87,6 +87,22 @@ struct ReadmeTests {
     )
   }
 
+  @Schema(name: "comments")
+  struct Comment {
+    @Column(.primaryKey) let id: Int
+    @Column(name: "user_id", references: User.self, onDelete: .cascade) let userId: Int
+    @Column(name: "reply_to", references: Comment.self, onDelete: .setNull) let replyTo: Int?
+    @Column(name: "author_email", references: User.self, column: "email") let authorEmail: String
+  }
+
+  @Test("Foreign keys")
+  func testForeignKeys() throws {
+    #expect(
+      try renderer.renderCreateTable(Comment.schema)
+        == #"CREATE TABLE "comments" ("id" INTEGER NOT NULL, "user_id" INTEGER NOT NULL REFERENCES "users" ("id") ON DELETE CASCADE, "reply_to" INTEGER REFERENCES "comments" ("id") ON DELETE SET NULL, "author_email" TEXT NOT NULL REFERENCES "users" ("email"), PRIMARY KEY ("id"))"#
+    )
+  }
+
   @Test("Arithmetic")
   func testArithmetic() throws {
     #expect(
