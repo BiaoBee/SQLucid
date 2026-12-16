@@ -1,7 +1,7 @@
 // IN columns have the column's type.
 // expected-error: 'isIn'
 
-import SQL
+import SQLucid
 
 func failure() {
   _ = age.isIn([name])

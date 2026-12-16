@@ -1,7 +1,7 @@
 // DeleteStatement's AST initializer is internal.
 // expected-error: 'DeleteStatement' initializer is inaccessible
 
-import SQL
+import SQLucid
 
 func failure() {
   _ = DeleteStatement(table: table)

@@ -1,8 +1,8 @@
 // AST cases can't be reached.
 // expected-error: has no member named 'Expression'
 
-import SQL
+import SQLucid
 
 func failure() {
-  _ = SQL.Expression.column("a")
+  _ = SQLucid.Expression.column("a")
 }

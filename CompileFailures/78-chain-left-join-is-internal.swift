@@ -1,7 +1,7 @@
 // The query chain's leftJoin is internal.
 // expected-error: 'leftJoin' is inaccessible
 
-import SQL
+import SQLucid
 
 func failure() {
   _ = Query {

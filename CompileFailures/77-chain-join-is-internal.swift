@@ -1,7 +1,7 @@
 // The query chain's join is internal.
 // expected-error: 'join' is inaccessible
 
-import SQL
+import SQLucid
 
 func failure() {
   _ = Query {

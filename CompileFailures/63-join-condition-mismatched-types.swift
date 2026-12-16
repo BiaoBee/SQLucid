@@ -1,7 +1,7 @@
 // A JOIN condition between mismatched types.
 // expected-error: '==' requires the types 'Int' and 'String' be equivalent
 
-import SQL
+import SQLucid
 
 func failure() {
   _ = Query {

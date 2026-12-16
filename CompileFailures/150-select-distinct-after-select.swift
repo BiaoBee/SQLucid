@@ -2,7 +2,7 @@
 // expected-error: SELECT_DISTINCT comes first, and only once
 // expected-error-count: 1
 
-import SQL
+import SQLucid
 
 func failure() {
   _ = Query {

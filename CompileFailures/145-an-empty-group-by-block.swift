@@ -1,7 +1,7 @@
 // An empty GROUP_BY block.
 // expected-error: GROUP_BY needs at least one column or expression
 
-import SQL
+import SQLucid
 
 func failure() {
   _ = Query {

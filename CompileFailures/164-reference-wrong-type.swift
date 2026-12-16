@@ -1,7 +1,7 @@
 // A foreign key has the type of the column it references.
 // expected-error: requires the types 'String' and 'Int' be equivalent
 
-import SQL
+import SQLucid
 
 @Schema
 struct Failure {

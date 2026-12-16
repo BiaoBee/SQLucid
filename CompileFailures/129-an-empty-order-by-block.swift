@@ -1,7 +1,7 @@
 // An empty ORDER_BY block.
 // expected-error: ORDER_BY needs at least one line
 
-import SQL
+import SQLucid
 
 func failure() {
   _ = Query {

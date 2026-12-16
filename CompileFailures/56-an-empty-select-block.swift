@@ -1,7 +1,7 @@
 // An empty SELECT block.
 // expected-error: SELECT needs at least one column
 
-import SQL
+import SQLucid
 
 func failure() {
   _ = Query {

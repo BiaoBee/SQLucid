@@ -8,7 +8,7 @@ Run them with:
 Scripts/check-compile-failures.sh
 ```
 
-The cases compile against the built `SQL` module from outside it, so they see only the public API. They are outside `Sources` and `Tests`, so SwiftPM doesn't build them.
+The cases compile against the built `SQLucid` module from outside it, so they see only the public API. They are outside `Sources` and `Tests`, so SwiftPM doesn't build them.
 
 Cases 01 to 46 are for expressions: the AST can't be reached, and wrong types are rejected. Cases 47 to 83 are for the query DSL: clause order, empty blocks, lines that aren't conditions, and the query chain staying internal. Cases 84 to 101 are for typed writes in the leading-dot syntax, `User.insert { .id(1) }`: swapped, wrongly typed and nil values, a column of another table, lines that aren't a `.column(…)`, old-style `set` lines, empty blocks, string conflict targets, and the `TableSchema` write methods being internal. A wrong value reports which column it is and its type, on any line. Cases 102 and 103 are for names that are internal or removed.
 

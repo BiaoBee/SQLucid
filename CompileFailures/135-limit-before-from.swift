@@ -2,7 +2,7 @@
 // expected-error: LIMIT comes last, after FROM, and only once
 // expected-error-count: 1
 
-import SQL
+import SQLucid
 
 func failure() {
   _ = Query {

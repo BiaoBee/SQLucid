@@ -3,7 +3,7 @@
 // expected-error-count: 1
 
 import Foundation
-import SQL
+import SQLucid
 
 @Schema
 struct Failure {

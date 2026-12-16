@@ -1,7 +1,7 @@
 // SELECT blocks do not accept switch.
 // expected-error: SELECT blocks can't use if, switch or for
 
-import SQL
+import SQLucid
 
 func failure(flag: Bool) {
   _ = Query {

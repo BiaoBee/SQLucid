@@ -1,6 +1,6 @@
-# SQL
+# SQLucid
 
-`SQL` is a type-safe SQL DSL for Swift.
+`SQLucid` is a type-safe SQL DSL for Swift.
 
 The project models SQL as Swift types instead of raw strings, with a macro-driven schema layer and a renderer that currently targets SQLite.
 
@@ -40,10 +40,10 @@ The repository currently includes:
 
 ## Package Layout
 
-- [Sources/SQL](Sources/SQL): public DSL, the internal AST, schema model, and SQLite renderer
-- [Sources/SQLMacrosPlugin](Sources/SQLMacrosPlugin): macro expansion implementation
-- [Tests/SQLTests](Tests/SQLTests): API, rendering, precondition and SQLite execution tests
-- [Tests/SQLMacrosPluginTests](Tests/SQLMacrosPluginTests): macro expansion tests
+- [Sources/SQLucid](Sources/SQLucid): public DSL, the internal AST, schema model, and SQLite renderer
+- [Sources/SQLucidMacrosPlugin](Sources/SQLucidMacrosPlugin): macro expansion implementation
+- [Tests/SQLucidTests](Tests/SQLucidTests): API, rendering, precondition and SQLite execution tests
+- [Tests/SQLucidMacrosPluginTests](Tests/SQLucidMacrosPluginTests): macro expansion tests
 - [CompileFailures](CompileFailures): code that must not compile, checked by [Scripts/check-compile-failures.sh](Scripts/check-compile-failures.sh)
 
 ## Core Ideas
@@ -71,7 +71,7 @@ The important design rule is that the AST is the source of truth. SQL strings ar
 Use `@Schema` on a model and mark persisted fields with `@Column`.
 
 ```swift
-import SQL
+import SQLucid
 
 @Schema(name: "users", ifNotExists: true)
 struct User {
@@ -698,7 +698,7 @@ What the library can write today, against SQLite's syntax:
 
 ## Testing
 
-The project is backed by focused API-shape and SQL rendering tests in [Tests/SQLTests](Tests/SQLTests), and macro expansion tests in [Tests/SQLMacrosPluginTests](Tests/SQLMacrosPluginTests). Tests check that rendering throws `SQLRenderError` on mistakes that depend on values, and exit tests that the safety nets for the internal API stop, with their message. Execution tests prepare the rendered SQL on SQLite and bind its arguments, as an app would.
+The project is backed by focused API-shape and SQL rendering tests in [Tests/SQLucidTests](Tests/SQLucidTests), and macro expansion tests in [Tests/SQLucidMacrosPluginTests](Tests/SQLucidMacrosPluginTests). Tests check that rendering throws `SQLRenderError` on mistakes that depend on values, and exit tests that the safety nets for the internal API stop, with their message. Execution tests prepare the rendered SQL on SQLite and bind its arguments, as an app would.
 
 Run the suite with:
 

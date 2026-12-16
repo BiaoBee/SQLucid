@@ -1,7 +1,7 @@
 // An ORDER_BY line says which way to sort.
 // expected-error: ORDER_BY lines need a direction
 
-import SQL
+import SQLucid
 
 func failure() {
   _ = Query {

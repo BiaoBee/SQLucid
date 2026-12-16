@@ -2,7 +2,7 @@
 // expected-error: ORDER_BY comes after every clause but LIMIT, and only once
 // expected-error-count: 1
 
-import SQL
+import SQLucid
 
 func failure() {
   _ = Query {

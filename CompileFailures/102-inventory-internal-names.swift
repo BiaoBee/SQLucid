@@ -2,10 +2,10 @@
 // module. Each line ending in `// error` must report an error on that line.
 // expected-error: is inaccessible due to 'internal' protection level
 
-import SQL
+import SQLucid
 
 func becomesInternal(insert: InsertStatement<User>, query: Query) {
-  _ = SQL.Expression.self  // error
+  _ = SQLucid.Expression.self  // error
   _ = ColumnReference.self  // error
   _ = ComparisonOperator.self  // error
   _ = ArithmeticOperator.self  // error

@@ -2,7 +2,7 @@
 // expected-error: FROM comes right after SELECT, and only once
 // expected-error-count: 1
 
-import SQL
+import SQLucid
 
 func failure() {
   _ = Query {

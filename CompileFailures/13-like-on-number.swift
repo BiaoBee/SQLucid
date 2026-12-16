@@ -1,7 +1,7 @@
 // LIKE needs text.
 // expected-error: 'like'
 
-import SQL
+import SQLucid
 
 func failure() {
   _ = age.like("x")

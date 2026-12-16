@@ -1,7 +1,7 @@
 // An empty WHERE block.
 // expected-error: a condition block needs at least one condition
 
-import SQL
+import SQLucid
 
 func failure() {
   _ = Query {

@@ -1,7 +1,7 @@
 // COUNT accepts only *.
 // expected-error: '+'
 
-import SQL
+import SQLucid
 
 func failure() {
   _ = COUNT(+)

@@ -1,7 +1,7 @@
 // A whole clause cannot be conditional.
 // expected-error: result builder 'QueryBuilder'
 
-import SQL
+import SQLucid
 
 func failure(flag: Bool) {
   _ = Query {

@@ -5,7 +5,7 @@ import CompilerPluginSupport
 import PackageDescription
 
 let package = Package(
-  name: "SQL",
+  name: "SQLucid",
   platforms: [
     .macOS(.v10_15),
     .iOS(.v13),
@@ -14,8 +14,8 @@ let package = Package(
   ],
   products: [
     .library(
-      name: "SQL",
-      targets: ["SQL"]
+      name: "SQLucid",
+      targets: ["SQLucid"]
     )
   ],
   dependencies: [
@@ -23,7 +23,7 @@ let package = Package(
   ],
   targets: [
     .macro(
-      name: "SQLMacrosPlugin",
+      name: "SQLucidMacrosPlugin",
       dependencies: [
         .product(name: "SwiftDiagnostics", package: "swift-syntax"),
         .product(name: "SwiftParser", package: "swift-syntax"),
@@ -34,17 +34,17 @@ let package = Package(
       ]
     ),
     .target(
-      name: "SQL",
-      dependencies: ["SQLMacrosPlugin"]
+      name: "SQLucid",
+      dependencies: ["SQLucidMacrosPlugin"]
     ),
     .testTarget(
-      name: "SQLTests",
-      dependencies: ["SQL"]
+      name: "SQLucidTests",
+      dependencies: ["SQLucid"]
     ),
     .testTarget(
-      name: "SQLMacrosPluginTests",
+      name: "SQLucidMacrosPluginTests",
       dependencies: [
-        "SQLMacrosPlugin",
+        "SQLucidMacrosPlugin",
         .product(name: "SwiftSyntaxMacroExpansion", package: "swift-syntax"),
         .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
         .product(name: "SwiftSyntaxMacrosGenericTestSupport", package: "swift-syntax"),

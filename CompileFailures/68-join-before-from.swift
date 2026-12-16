@@ -2,7 +2,7 @@
 // expected-error: JOIN comes after FROM and before WHERE
 // expected-error-count: 1
 
-import SQL
+import SQLucid
 
 func failure() {
   _ = Query {

@@ -1,7 +1,7 @@
 // An insert value takes its column's type.
 // expected-error: 'active' is a column of type Bool
 
-import SQL
+import SQLucid
 
 func failure() {
   // swift-format-ignore

@@ -1,7 +1,7 @@
 // FROM takes a table type, not its schema.
 // expected-error: conform to 'SQLTableAlias'
 
-import SQL
+import SQLucid
 
 func failure() {
   _ = Query {

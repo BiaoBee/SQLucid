@@ -2,7 +2,7 @@
 // expected-error: a query starts with SELECT
 // expected-error-count: 1
 
-import SQL
+import SQLucid
 
 func failure() {
   _ = Query {}

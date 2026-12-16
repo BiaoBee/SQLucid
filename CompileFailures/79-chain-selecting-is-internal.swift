@@ -1,7 +1,7 @@
 // The query chain's selecting is internal.
 // expected-error: 'selecting' is inaccessible
 
-import SQL
+import SQLucid
 
 func failure() {
   _ = Query {

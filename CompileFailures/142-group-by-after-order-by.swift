@@ -2,7 +2,7 @@
 // expected-error: GROUP_BY comes after FROM, any JOIN and WHERE, before ORDER_BY, and only once
 // expected-error-count: 1
 
-import SQL
+import SQLucid
 
 func failure() {
   _ = Query {

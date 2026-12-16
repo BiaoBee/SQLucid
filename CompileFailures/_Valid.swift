@@ -2,7 +2,7 @@
 // failure cases would fail for the wrong reason.
 
 import Foundation
-import SQL
+import SQLucid
 
 typealias Timestamp = Date
 

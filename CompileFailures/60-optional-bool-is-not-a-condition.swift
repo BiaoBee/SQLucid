@@ -1,7 +1,7 @@
 // An optional Bool column is not a condition on its own.
 // expected-error: only conditions go here
 
-import SQL
+import SQLucid
 
 func failure() {
   _ = Query {

@@ -1,7 +1,7 @@
 // A SELECT_DISTINCT without FROM.
 // expected-error: a query needs a FROM clause after SELECT
 
-import SQL
+import SQLucid
 
 func failure() {
   _ = Query {

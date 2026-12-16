@@ -1,7 +1,7 @@
 // GROUP_BY blocks do not accept if.
 // expected-error: GROUP_BY blocks can't use if, switch or for
 
-import SQL
+import SQLucid
 
 func failure(flag: Bool) {
   _ = Query {

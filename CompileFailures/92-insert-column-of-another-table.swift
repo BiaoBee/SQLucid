@@ -1,7 +1,7 @@
 // A line can only set a column of the table being written.
 // expected-error: has no member 'title'
 
-import SQL
+import SQLucid
 
 func failure() {
   // swift-format-ignore

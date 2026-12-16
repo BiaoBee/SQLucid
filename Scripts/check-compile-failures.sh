@@ -9,12 +9,12 @@
 set -u
 cd "$(dirname "$0")/.."
 
-swift build --target SQL >/dev/null || exit 1
+swift build --target SQLucid >/dev/null || exit 1
 bin=$(swift build --show-bin-path)
 dir=CompileFailures
 typecheck() {
   swiftc -typecheck -parse-as-library -I "$bin" \
-    -load-plugin-executable "$bin/SQLMacrosPlugin#SQLMacrosPlugin" \
+    -load-plugin-executable "$bin/SQLucidMacrosPlugin#SQLucidMacrosPlugin" \
     "$dir/_Prelude.swift" "$@" 2>&1
 }
 

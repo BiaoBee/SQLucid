@@ -1,7 +1,7 @@
 // A sort direction is not a condition.
 // expected-error: no exact matches in call to static method
 
-import SQL
+import SQLucid
 
 func failure() {
   _ = Query {

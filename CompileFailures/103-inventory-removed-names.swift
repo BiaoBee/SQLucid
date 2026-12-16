@@ -2,7 +2,7 @@
 // report an error on that line.
 // expected-error: cannot find 'SelectBuilder' in scope
 
-import SQL
+import SQLucid
 
 func removed(insert: InsertStatement<User>) {
   _ = Select.self  // error

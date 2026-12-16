@@ -1,7 +1,7 @@
 // Shared declarations for the compile-failure cases. See README.md.
 
 import Foundation
-import SQL
+import SQLucid
 
 let id = Column<Int>(name: "id")
 let age = Column<Int>(name: "age")

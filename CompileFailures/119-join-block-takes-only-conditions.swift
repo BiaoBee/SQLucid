@@ -1,7 +1,7 @@
 // A join block takes conditions: a column on its own isn't one.
 // expected-error: only conditions go here: compare the value, such as 'column == value'
 
-import SQL
+import SQLucid
 
 func failure() {
   _ = Query {

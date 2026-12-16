@@ -2,7 +2,7 @@
 // expected-error: missing argument for parameter #1 in call
 // expected-error-count: 1
 
-import SQL
+import SQLucid
 
 func failure() {
   _ = Query {

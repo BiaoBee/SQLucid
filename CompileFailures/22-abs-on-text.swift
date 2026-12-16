@@ -1,7 +1,7 @@
 // ABS needs a signed number.
 // expected-error: 'abs()'
 
-import SQL
+import SQLucid
 
 func failure() {
   _ = name.abs()

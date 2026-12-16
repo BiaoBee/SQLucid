@@ -1,7 +1,7 @@
 // Bool is not numeric.
 // expected-error: operator function '>'
 
-import SQL
+import SQLucid
 
 func failure() {
   _ = active > age

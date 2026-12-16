@@ -1,7 +1,7 @@
 // The .nullable flag is gone.
 // expected-error: 'nullable' is unavailable
 
-import SQL
+import SQLucid
 
 func failure() {
   _ = ColumnFlag.nullable

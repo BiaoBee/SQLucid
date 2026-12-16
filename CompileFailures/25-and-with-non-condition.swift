@@ -1,7 +1,7 @@
 // AND needs conditions.
 // expected-error: '&&'
 
-import SQL
+import SQLucid
 
 func failure() {
   _ = active && age

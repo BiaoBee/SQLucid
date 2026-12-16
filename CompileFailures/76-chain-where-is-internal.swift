@@ -1,7 +1,7 @@
 // The query chain's where is internal.
 // expected-error: 'where' is inaccessible
 
-import SQL
+import SQLucid
 
 func failure() {
   _ = Query {

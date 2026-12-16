@@ -1,7 +1,7 @@
 // A NOT NULL column can't be set from an optional.
 // expected-error: must be unwrapped
 
-import SQL
+import SQLucid
 
 func failure() {
   let value: String? = nil

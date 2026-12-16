@@ -1,7 +1,7 @@
 // update's condition can't be optional.
 // expected-error: must be unwrapped
 
-import SQL
+import SQLucid
 
 func failure() {
   let condition: SQLExpression<Bool>? = nil

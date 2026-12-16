@@ -1,7 +1,7 @@
 // Each row's values take their columns' types.
 // expected-error: 'name' is a column of type String
 
-import SQL
+import SQLucid
 
 func failure() {
   // swift-format-ignore

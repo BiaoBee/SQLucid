@@ -1,7 +1,7 @@
 // JoinKind is internal.
 // expected-error: cannot find 'JoinKind' in scope
 
-import SQL
+import SQLucid
 
 func failure() {
   _ = JoinKind.self

@@ -1,7 +1,7 @@
 // WHERE takes only a condition.
 // expected-error: only conditions go here
 
-import SQL
+import SQLucid
 
 func failure() {
   _ = Query {

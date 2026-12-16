@@ -1,7 +1,7 @@
 // AUTOINCREMENT is only for a primary key.
 // expected-error: .autoIncrement needs the table's only primary key
 
-import SQL
+import SQLucid
 
 @Schema
 struct Failure {

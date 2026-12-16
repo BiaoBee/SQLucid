@@ -1,7 +1,7 @@
 // excluded has the inserted table's columns: another name reports so, on that name.
 // expected-error: 'subscript(dynamicMember:)' is unavailable: not a column of this table
 
-import SQL
+import SQLucid
 
 func failure() {
   _ = User.insert { .id(1) }.onConflictUpdate(columns: .id) { _, excluded in

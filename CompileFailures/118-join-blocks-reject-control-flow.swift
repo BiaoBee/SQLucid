@@ -1,7 +1,7 @@
 // A join block can't use if, switch or for, so the join always has its ON.
 // expected-error: JOIN blocks can't use if, switch or for, so the join always has its ON: put optional conditions in WHERE
 
-import SQL
+import SQLucid
 
 func failure(linked: Bool, id: Int?, ids: [Int]) {
   _ = Query {
