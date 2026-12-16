@@ -676,6 +676,12 @@ The current renderer is SQLite-focused:
 - SQLite column types are used for schema output
 - SQLite-specific insert and upsert forms are supported
 
+### Long and nested expressions
+
+`&&` and `||` chains and the lines of condition blocks are paired up, so four render as `((a AND b) AND (c AND d))`. The result and the order of the arguments are the same, and 10,000 conditions nest only 14 levels, which SQLite accepts on old and new systems. The exception is a `HAVING` of more than about 1,000 lines that test only grouped columns: SQLite moves those into `WHERE` one by one and runs out of depth, so write them in `WHERE` yourself.
+
+Other nesting can't be regrouped, such as `+` in a loop, a function of a function, or `&&` mixed with `||` level after level. Past 200 levels `render` throws `SQLRenderError.tooDeeplyNested`. SQLite itself fails sooner on older systems: at about 30 to 90 levels on iOS 17 and 18.
+
 ## Supported SQL
 
 What the library can write today, against SQLite's syntax:

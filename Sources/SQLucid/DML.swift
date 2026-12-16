@@ -223,7 +223,7 @@ func checkAssignments(
       )
     }
     assignment.value.forEachNode { node in
-      guard case .excludedColumn(let reference) = node else { return }
+      guard case .excludedColumn(let reference) = node.kind else { return }
       precondition(
         allowsExcluded,
         "\(clause) sets '\(assignment.column)' from 'excluded.\(reference.name)': excluded is only readable in onConflictUpdate"
@@ -636,7 +636,7 @@ extension TableSchema {
     for row in rows {
       checkAssignments(row, of: self, in: "INSERT")
       for assignment in row {
-        guard case .literal = assignment.value else {
+        guard case .literal = assignment.value.kind else {
           preconditionFailure(
             "INSERT sets '\(assignment.column)' from a column or expression: an insert takes values"
           )

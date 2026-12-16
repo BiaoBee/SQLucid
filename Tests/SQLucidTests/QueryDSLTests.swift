@@ -112,7 +112,7 @@ struct QueryDSLTests {
     )
     #expect(
       try renderer.renderInline(query(admin: false, ids: [1, 2]))
-        == #"SELECT "users"."id" FROM "users" WHERE (((("users"."id" > 0) AND ("users"."email" IS NOT NULL)) AND ("users"."id" <> 1)) AND ("users"."id" <> 2))"#
+        == #"SELECT "users"."id" FROM "users" WHERE ((("users"."id" > 0) AND ("users"."email" IS NOT NULL)) AND (("users"."id" <> 1) AND ("users"."id" <> 2)))"#
     )
   }
 
@@ -261,7 +261,7 @@ struct QueryDSLTests {
 
     #expect(
       try renderer.renderInline(query)
-        == #"SELECT * FROM "users" INNER JOIN "posts" ON (("users"."id" = "posts"."user_id") AND ("posts"."id" <> 0)) LEFT JOIN "posts" AS "p" ON (("users"."id" = "p"."user_id") AND (((("p"."title" = 'a') OR ("p"."id" = 1)) OR ("p"."id" = 2)) OR (NOT ("p"."id" = 3))))"#
+        == #"SELECT * FROM "users" INNER JOIN "posts" ON (("users"."id" = "posts"."user_id") AND ("posts"."id" <> 0)) LEFT JOIN "posts" AS "p" ON (("users"."id" = "p"."user_id") AND ((("p"."title" = 'a') OR ("p"."id" = 1)) OR (("p"."id" = 2) OR (NOT ("p"."id" = 3)))))"#
     )
   }
 

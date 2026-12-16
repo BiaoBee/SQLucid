@@ -356,58 +356,86 @@ public struct SQLRenderer: Sendable {
     }.joined(separator: ", ")
   }
 
+  /// A piece of an expression's SQL still to write.
+  private enum Piece {
+    case text(String)
+    case node(Expression)
+    case value(SQLValue)
+  }
+
+  /// Writes the pieces left to right with a stack of its own. The recursion this replaces used
+  /// several kilobytes a level in debug builds, and overflowed a secondary thread at about 100.
   private func sql(for expression: Expression, _ values: Values) throws -> String {
-    func sub(_ expression: Expression) throws -> String {
-      try sql(for: expression, values)
+    var pending = [Piece.node(expression)]
+    var result = ""
+    while let piece = pending.popLast() {
+      switch piece {
+      case .text(let text):
+        result += text
+      case .value(let value):
+        result += try sql(for: value, values)
+      case .node(let node):
+        pending.append(contentsOf: try pieces(of: node).reversed())
+      }
+    }
+    return result
+  }
+
+  private func pieces(of expression: Expression) throws -> [Piece] {
+    func binary(_ lhs: Expression, _ token: String, _ rhs: Expression) -> [Piece] {
+      [.text("("), .node(lhs), .text(" \(token) "), .node(rhs), .text(")")]
+    }
+    func list(_ items: [Piece]) -> [Piece] {
+      Array(items.map { [$0] }.joined(separator: [.text(", ")]))
     }
 
-    switch expression {
+    switch expression.kind {
     case .column(let name):
-      return renderIdentifier(name)
+      return [.text(renderIdentifier(name))]
     case .qualifiedColumn(let reference):
-      return renderColumnReference(reference)
+      return [.text(renderColumnReference(reference))]
     case .excludedColumn(let reference):
-      return "excluded.\(renderIdentifier(reference.name))"
+      return [.text("excluded.\(renderIdentifier(reference.name))")]
     case .literal(let value):
-      return try sql(for: value, values)
+      return [.value(value)]
     case .functionCall(let call):
-      let arguments = try call.arguments.map { argument in
+      let arguments = call.arguments.map { argument -> Piece in
         switch argument {
-        case .expression(let expression):
-          return try sub(expression)
-        case .star:
-          return "*"
+        case .expression(let expression): .node(expression)
+        case .star: .text("*")
         }
       }
-      return "\(call.name.sqlName)(\(arguments.joined(separator: ", ")))"
+      return [.text("\(call.name.sqlName)(")] + list(arguments) + [.text(")")]
     case .arithmetic(let op, let lhs, let rhs):
-      if op == .divide || op == .remainder, case .literal(let divisor) = rhs, divisor.isZero {
+      if op == .divide || op == .remainder, case .literal(let divisor) = rhs.kind, divisor.isZero {
         throw SQLRenderError.divisionByZero
       }
-      return try "(\(sub(lhs)) \(op.rawValue) \(sub(rhs)))"
+      return binary(lhs, op.rawValue, rhs)
     case .castToReal(let operand):
-      return try "CAST(\(sub(operand)) AS REAL)"
+      return [.text("CAST("), .node(operand), .text(" AS REAL)")]
     case .comparison(let op, let lhs, let rhs):
-      return try "(\(sub(lhs)) \(op.sqlToken) \(sub(rhs)))"
+      return binary(lhs, op.sqlToken, rhs)
     case .patternMatch(let op, let lhs, let rhs):
-      return try "(\(sub(lhs)) \(op.sqlToken) \(sub(rhs)))"
-    case .membership(let op, let lhs, let list):
-      let left = try sub(lhs)
-      let renderedValues = try list.map(sub).joined(separator: ", ")
-      return "(\(left) \(op.sqlTokens) (\(renderedValues)))"
-    case .between(let expression, let lower, let upper, let negated):
+      return binary(lhs, op.sqlToken, rhs)
+    case .membership(let op, let lhs, let items):
+      return [.text("("), .node(lhs), .text(" \(op.sqlTokens) (")] + list(items.map(Piece.node))
+        + [.text("))")]
+    case .between(let operand, let lower, let upper, let negated):
       let token = negated ? "NOT BETWEEN" : "BETWEEN"
-      return try "(\(sub(expression)) \(token) \(sub(lower)) AND \(sub(upper)))"
-    case .isNull(let expression):
-      return try "(\(sub(expression)) IS NULL)"
-    case .isNotNull(let expression):
-      return try "(\(sub(expression)) IS NOT NULL)"
-    case .not(let expression):
-      return try "(NOT \(sub(expression)))"
-    case .and(let lhs, let rhs):
-      return try "(\(sub(lhs)) AND \(sub(rhs)))"
-    case .or(let lhs, let rhs):
-      return try "(\(sub(lhs)) OR \(sub(rhs)))"
+      return [
+        .text("("), .node(operand), .text(" \(token) "), .node(lower), .text(" AND "),
+        .node(upper), .text(")"),
+      ]
+    case .isNull(let operand):
+      return [.text("("), .node(operand), .text(" IS NULL)")]
+    case .isNotNull(let operand):
+      return [.text("("), .node(operand), .text(" IS NOT NULL)")]
+    case .not(let operand):
+      return [.text("(NOT "), .node(operand), .text(")")]
+    case .logical(let op, let lhs, let rhs):
+      return binary(lhs, op.rawValue, rhs)
+    case .tooDeep:
+      throw SQLRenderError.tooDeeplyNested(limit: Expression.depthLimit)
     }
   }
 

@@ -251,7 +251,7 @@ public enum PredicateBuilder {
       case or
     }
 
-    /// The conditions joined left to right, or nil when there are none.
+    /// The conditions joined in order, paired up as `Expression.and` does, or nil when there are none.
     func joined(by connective: Connective) -> Expression? {
       guard let first = nodes.first else {
         return nil
@@ -332,7 +332,7 @@ public enum JoinConditionBuilder {
     let first: Expression
     let rest: [Expression]
 
-    /// The conditions joined with `AND`, left to right.
+    /// The conditions joined with `AND`, in order.
     var joined: Expression {
       rest.reduce(first) { partial, node in .and(partial, node) }
     }

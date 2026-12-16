@@ -111,7 +111,7 @@ struct ExpressionRenderingTests {
 
     #expect(
       rendered
-        == "((((((\"age\" >= \"minimum_age\") AND (\"age\" IS NOT NULL)) AND (\"age\" IN (18, 21, 30))) AND (\"age\" BETWEEN 18 AND 40)) AND (\"name\" LIKE '%Biao%')) AND (\"nickname\" NOT LIKE 'admin_%'))"
+        == "((((\"age\" >= \"minimum_age\") AND (\"age\" IS NOT NULL)) AND ((\"age\" IN (18, 21, 30)) AND (\"age\" BETWEEN 18 AND 40))) AND ((\"name\" LIKE '%Biao%') AND (\"nickname\" NOT LIKE 'admin_%')))"
     )
   }
 }

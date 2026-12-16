@@ -36,6 +36,10 @@ public enum SQLRenderError: Error, Equatable, Sendable, CustomStringConvertible 
   /// `ADD COLUMN` named a foreign key with a default. With foreign keys on, SQLite can't add one to
   /// a table that has rows. Make the column optional, with no default.
   case foreignKeyWithDefaultAdded(column: String)
+  /// An expression nests more than `limit` levels, such as a sum built with `+` in a long loop.
+  /// SQLite fails on those, and on iOS 17 and 18 at fewer. `&&` and `||` chains and the lines of a
+  /// condition block don't count: they are paired up, so 10,000 of them nest 14 levels.
+  case tooDeeplyNested(limit: Int)
   /// The statement needs more `?` placeholders than `SQLRenderer.maximumParameterCount`, such as
   /// a multi-row insert of thousands of rows. Insert the rows in smaller batches.
   case tooManyParameters(count: Int, limit: Int)
@@ -66,6 +70,8 @@ public enum SQLRenderError: Error, Equatable, Sendable, CustomStringConvertible 
       "SQLite cannot add a PRIMARY KEY column: '\(column)'"
     case .foreignKeyWithDefaultAdded(let column):
       "SQLite cannot add a foreign key column with a default: '\(column)'. Make it optional, with no default"
+    case .tooDeeplyNested(let limit):
+      "An expression nests more than \(limit) levels, which is too deep for SQLite: split it up"
     case .tooManyParameters(let count, let limit):
       "The statement binds \(count) values, more than the limit of \(limit): split it into smaller statements"
     }
@@ -83,7 +89,7 @@ func validate(_ assignments: [ColumnAssignment], of table: TableSchema, in claus
       throw SQLRenderError.columnSetTwice(clause: clause, column: assignment.column)
     }
     try assignment.value.forEachNode { node in
-      guard case .qualifiedColumn(let reference) = node,
+      guard case .qualifiedColumn(let reference) = node.kind,
         let other = reference.table, other.lowercased() != table.name.lowercased()
       else { return }
       throw SQLRenderError.readsAnotherTable(
@@ -104,31 +110,13 @@ extension SQLValue {
 }
 
 extension Expression {
-  /// Calls `visit` on this node and on each node below it.
+  /// Calls `visit` on this node and then on each node below it, left to right. It keeps its own
+  /// stack, since recursion overflows a secondary thread's within a few hundred levels.
   func forEachNode(_ visit: (Expression) throws -> Void) rethrows {
-    try visit(self)
-    switch self {
-    case .column, .qualifiedColumn, .excludedColumn, .literal:
-      return
-    case .functionCall(let call):
-      for case .expression(let argument) in call.arguments {
-        try argument.forEachNode(visit)
-      }
-    case .arithmetic(_, let lhs, let rhs), .comparison(_, let lhs, let rhs),
-      .patternMatch(_, let lhs, let rhs),
-      .and(let lhs, let rhs), .or(let lhs, let rhs):
-      try lhs.forEachNode(visit)
-      try rhs.forEachNode(visit)
-    case .membership(_, let lhs, let values):
-      try lhs.forEachNode(visit)
-      for value in values { try value.forEachNode(visit) }
-    case .between(let operand, let lower, let upper, _):
-      try operand.forEachNode(visit)
-      try lower.forEachNode(visit)
-      try upper.forEachNode(visit)
-    case .isNull(let operand), .isNotNull(let operand), .not(let operand),
-      .castToReal(let operand):
-      try operand.forEachNode(visit)
+    var pending = [self]
+    while let node = pending.popLast() {
+      try visit(node)
+      pending.append(contentsOf: node.kind.children.reversed())
     }
   }
 }

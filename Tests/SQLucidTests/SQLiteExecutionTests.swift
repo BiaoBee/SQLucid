@@ -485,6 +485,72 @@
       #expect(inline.first?.first??.utf8.map { $0 } == bytes)
     }
 
+    @Test("SQLite runs conditions of 10,000 lines and chains")
+    func testLongConditions() async throws {
+      let database = try makeDatabaseWithUsers()
+      let queries = try await onSmallStack {
+        let renderer = SQLRenderer()
+        let numbers = 2..<10_002
+        return [
+          try renderer.render(
+            Query {
+              SELECT { User.id }
+              FROM(User.self)
+              WHERE { OR { for i in numbers { User.id == i } } }
+            }),
+          try renderer.render(
+            Query {
+              SELECT { User.id }
+              FROM(User.self)
+              WHERE { for i in numbers { User.id != i } }
+            }),
+          // Lines on aggregates: SQLite moves the others into WHERE and nests them again.
+          try renderer.render(
+            Query {
+              SELECT { User.id }
+              FROM(User.self)
+              GROUP_BY { User.id }
+              HAVING { for i in numbers { COUNT(*) != i } }
+            }),
+          try renderer.render(
+            User.delete(where: numbers.dropFirst().reduce(User.id == 2) { $0 || User.id == $1 })),
+        ]
+      }
+
+      #expect(try database.run(queries[0]) == [["2"]])
+      #expect(try database.run(queries[1]) == [["1"]])
+      #expect(try database.run(queries[2]) == [["1"], ["2"]])
+      try database.run(queries[3])
+      #expect(try database.run("SELECT id FROM users") == [["1"]])
+    }
+
+    @Test("Regrouping AND and OR keeps the result for every mix of true, false and NULL")
+    func testRegroupingKeepsResults() throws {
+      let database = try SQLiteDatabase()
+      let values: [(node: SQLucid.Expression, sql: String)] = [
+        (.literal(.boolean(true)), "1"), (.literal(.boolean(false)), "0"),
+        (.literal(.null), "NULL"),
+      ]
+      // 3 to the power of 6: every chain of six terms.
+      for code in 0..<729 {
+        var picked: [(node: SQLucid.Expression, sql: String)] = []
+        var rest = code
+        for _ in 0..<6 {
+          picked.append(values[rest % 3])
+          rest /= 3
+        }
+        let and = picked.dropFirst().reduce(picked[0].node) { .and($0, $1.node) }
+        let or = picked.dropFirst().reduce(picked[0].node) { .or($0, $1.node) }
+        let sql = picked.map(\.sql)
+        let rows = try database.run(
+          """
+          SELECT \(renderer.renderInline(and)) IS (\(sql.joined(separator: " AND "))),
+            \(renderer.renderInline(or)) IS (\(sql.joined(separator: " OR ")))
+          """)
+        #expect(rows == [["1", "1"]], "\(sql)")
+      }
+    }
+
     @Test("UPDATE, DELETE, and both upsert forms change the expected rows")
     func testDML() throws {
       let database = try makeDatabaseWithUsers()

@@ -542,7 +542,7 @@ extension SQLOperand {
   /// Adds the fallback to an existing `COALESCE` rather than nesting one, since the result is the
   /// same either way.
   private func coalescing<Result>(_ fallback: Expression) -> SQLExpression<Result> {
-    if case .functionCall(let call) = node, call.name == .coalesce {
+    if case .functionCall(let call) = node.kind, call.name == .coalesce {
       return SQLExpression(
         .functionCall(
           SQLFunctionCall(name: .coalesce, arguments: call.arguments + [.expression(fallback)])))
