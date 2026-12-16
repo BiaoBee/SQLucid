@@ -12,6 +12,12 @@ struct Period {
   @Column(default: Date.distantFuture) let end: Timestamp
 }
 
+// A quote and a combining mark are one Character, and the quote still needs escaping.
+@Schema(name: "odd\"\u{301}")
+struct Odd {
+  @Column(name: "say\"\u{301}") let say: String
+}
+
 @Schema
 struct Reply {
   @Column(.primaryKey, .autoIncrement) let id: Int

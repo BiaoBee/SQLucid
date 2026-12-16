@@ -431,8 +431,10 @@ public struct SQLRenderer: Sendable {
 
   // MARK: Pieces
 
+  // Escaping here and in `renderLiteral` needs `.literal`. Without it, matching is by `Character`,
+  // and a quote followed by a combining mark is one `Character`, so it would end the quotes.
   private func renderIdentifier(_ identifier: String) -> String {
-    let escaped = identifier.replacingOccurrences(of: "\"", with: "\"\"")
+    let escaped = identifier.replacingOccurrences(of: "\"", with: "\"\"", options: .literal)
     return "\"\(escaped)\""
   }
 
@@ -515,7 +517,7 @@ public struct SQLRenderer: Sendable {
       }
       return String(value)
     case .text(let value):
-      return "'\(value.replacingOccurrences(of: "'", with: "''"))'"
+      return "'\(value.replacingOccurrences(of: "'", with: "''", options: .literal))'"
     case .boolean(let value):
       return value ? "TRUE" : "FALSE"
     case .timestamp(let value):

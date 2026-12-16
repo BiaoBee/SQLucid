@@ -37,6 +37,14 @@
       return try step(statement, binding: rendered.arguments, sql: rendered.sql)
     }
 
+    /// Runs every statement in `sql`, as `sqlite3_exec` does in an app. `run` prepares only the
+    /// first, so it would never run a statement smuggled in after it.
+    func runScript(_ sql: String) throws {
+      guard sqlite3_exec(handle, sql, nil, nil, nil) == SQLITE_OK else {
+        throw SQLiteError(description: "\(String(cString: sqlite3_errmsg(handle))) in: \(sql)")
+      }
+    }
+
     func prepare(_ sql: String) throws -> OpaquePointer? {
       var statement: OpaquePointer?
       guard sqlite3_prepare_v2(handle, sql, -1, &statement, nil) == SQLITE_OK else {
@@ -98,6 +106,20 @@
       }
     }
   }
+
+  /// Scalars that join the character before or after them into one `Character`.
+  private let joiningScalars = [
+    "\u{301}",  // combining acute accent
+    "\u{903}",  // spacing mark
+    "\u{94D}",  // virama
+    "\u{200C}",  // zero width non-joiner
+    "\u{200D}",  // zero width joiner
+    "\u{20E3}",  // combining enclosing keycap
+    "\u{FE0F}",  // variation selector
+    "\u{1F3FB}",  // emoji modifier
+    "\u{E0020}",  // tag
+    "\u{600}",  // prepend, which joins the character after it
+  ]
 
   @Suite("SQLite execution")
   struct SQLiteExecutionTests {
@@ -406,6 +428,61 @@
       try database.run("INSERT INTO directories (id) VALUES (1)")
       try database.run("INSERT INTO files (id, folder) VALUES (1, 1)")
       #expect(try database.run("SELECT id FROM folder_ids") == [["1"]])
+    }
+
+    @Test("A column name can't end its quotes and add a statement")
+    func testIdentifierCannotAddStatement() throws {
+      let database = try makeDatabaseWithUsers()
+      let name = "x\"\u{301}); DROP TABLE users; --"
+      let table = TableSchema(name: "imported", columns: [Column<String>(name: name)])
+
+      try database.runScript(renderer.renderCreateTable(table))
+
+      let tables = try database.run("SELECT name FROM sqlite_master WHERE type = 'table'")
+      #expect(Set(tables.map(\.[0])) == ["users", "imported"])
+    }
+
+    @Test("A column name can't make a query read another table")
+    func testIdentifierCannotReadAnotherTable() throws {
+      let database = try makeDatabaseWithUsers()
+      try database.run("CREATE TABLE secrets (token TEXT)")
+      try database.run("INSERT INTO secrets VALUES ('hunter2')")
+      let column = Column<String>(name: "token\"\u{301} FROM secrets --")
+
+      let query = try renderer.render(User.schema.select([column]))
+
+      // SQLite reads an unknown name in double quotes as text, or rejects it, depending on how it
+      // was built. Either way the secret must stay out of the result.
+      let rows = (try? database.run(query)) ?? []
+      #expect(!rows.joined().contains("hunter2"))
+    }
+
+    // Bytes are compared, since `==` on strings treats different scalars as equal.
+    @Test(
+      "A quote next to a joining scalar round trips as a name, an alias, a value and a default",
+      arguments: ["\"", "'"], joiningScalars)
+    func testQuoteNextToJoiningScalar(quote: String, scalar: String) throws {
+      let database = try SQLiteDatabase()
+      let text = "a\(quote)\(scalar)b\(scalar)\(quote)\(quote)\(scalar)"
+      let bytes = Array(text.utf8)
+      let column = Column<String>(name: text, table: text).default(text)
+      let table = TableSchema(name: text, columns: [column])
+
+      try database.runScript(renderer.renderCreateTable(table))
+      try database.run(renderer.render(InsertDefaultValuesStatement(table: table, mode: .insert)))
+
+      let names = try database.run("SELECT name FROM sqlite_master")
+      #expect(names.first?.first??.utf8.map { $0 } == bytes)
+      let stored = try database.run(renderer.render(table.select([column])))
+      #expect(stored.first?.first??.utf8.map { $0 } == bytes)
+
+      let aliased = Column<String>(name: text, table: "\(text)2")
+      let throughAlias = try database.run(
+        renderer.render(table.aliased("\(text)2").select([aliased])))
+      #expect(throughAlias.first?.first??.utf8.map { $0 } == bytes)
+
+      let inline = try database.run("SELECT \(renderer.renderInline(.literal(.text(text))))")
+      #expect(inline.first?.first??.utf8.map { $0 } == bytes)
     }
 
     @Test("UPDATE, DELETE, and both upsert forms change the expected rows")

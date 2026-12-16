@@ -237,13 +237,14 @@ func stringLiteralValue(_ expression: ExprSyntax) -> String? {
 }
 
 func swiftStringLiteral(_ value: String) -> String {
+  // `.literal`, since a quote followed by a combining mark is one `Character` and wouldn't match.
   let escaped =
     value
-    .replacingOccurrences(of: "\\", with: "\\\\")
-    .replacingOccurrences(of: "\"", with: "\\\"")
-    .replacingOccurrences(of: "\n", with: "\\n")
-    .replacingOccurrences(of: "\r", with: "\\r")
-    .replacingOccurrences(of: "\t", with: "\\t")
+    .replacingOccurrences(of: "\\", with: "\\\\", options: .literal)
+    .replacingOccurrences(of: "\"", with: "\\\"", options: .literal)
+    .replacingOccurrences(of: "\n", with: "\\n", options: .literal)
+    .replacingOccurrences(of: "\r", with: "\\r", options: .literal)
+    .replacingOccurrences(of: "\t", with: "\\t", options: .literal)
 
   return "\"\(escaped)\""
 }
