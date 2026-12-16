@@ -152,9 +152,58 @@ func validateDefaultExpression(
     guard isDoubleLiteral(expression) else {
       throw macroError("default for Double must be a numeric literal", at: sourceNode)
     }
+  case "Date", "Foundation.Date":
+    try validateFixedDate(expression, at: sourceNode)
   default:
-    break
+    // The macro can't see through a type alias, but it can see a default that makes a `Date`.
+    if expression.range(of: #"^(Foundation\.)?Date\b"#, options: .regularExpression) != nil {
+      try validateFixedDate(expression, at: sourceNode)
+    }
   }
+}
+
+/// A default is evaluated once, when the schema is made, and is written into `CREATE TABLE`. So
+/// `Date()` would give each row the time the app made the schema, not the time of its insert.
+private func validateFixedDate(_ expression: String, at node: Syntax) throws {
+  var parser = Parser(expression)
+  guard isFixedDate(ExprSyntax.parse(from: &parser)) else {
+    throw macroError(
+      "default for Date must be a fixed date, such as Date(timeIntervalSince1970: 0): for the current time, set the column in each insert",
+      at: node
+    )
+  }
+}
+
+/// True for `Date.distantPast`, `Date.distantFuture`, and a `Date` made from a literal interval
+/// since 1970 or since the reference date.
+private func isFixedDate(_ expression: ExprSyntax) -> Bool {
+  let dateNames = ["Date", "Foundation.Date"]
+
+  if let member = expression.as(MemberAccessExprSyntax.self), let base = member.base {
+    return dateNames.contains(base.trimmedDescription)
+      && ["distantPast", "distantFuture"].contains(member.declName.baseName.text)
+  }
+
+  guard let call = expression.as(FunctionCallExprSyntax.self),
+    call.arguments.count == 1, let argument = call.arguments.first,
+    let label = argument.label?.text,
+    ["timeIntervalSince1970", "timeIntervalSinceReferenceDate"].contains(label)
+  else {
+    return false
+  }
+
+  let initializers = dateNames + dateNames.map { "\($0).init" }
+  guard initializers.contains(call.calledExpression.trimmedDescription) else {
+    return false
+  }
+
+  var value = argument.expression
+  if let signed = value.as(PrefixOperatorExprSyntax.self),
+    ["+", "-"].contains(signed.operator.text)
+  {
+    value = signed.expression
+  }
+  return value.is(IntegerLiteralExprSyntax.self) || value.is(FloatLiteralExprSyntax.self)
 }
 
 func normalizedTypeName(_ typeName: String) -> String {

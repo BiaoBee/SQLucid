@@ -31,6 +31,10 @@ public enum ColumnFlag: Sendable, Equatable {
 ///
 /// `name:` overrides the SQL column name, which is otherwise the property's name.
 ///
+/// `default:` is written into `CREATE TABLE`, so a `Date` takes only a fixed one, such as
+/// `Date(timeIntervalSince1970: 0)` or `Date.distantPast`. For the current time, set the column in
+/// each insert.
+///
 /// `references:` makes the column a foreign key to another table, or to its own:
 ///
 /// ```swift

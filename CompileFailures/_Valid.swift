@@ -1,7 +1,16 @@
 // The control: every line here must compile. If it doesn't, the setup is broken, and the
 // failure cases would fail for the wrong reason.
 
+import Foundation
 import SQL
+
+typealias Timestamp = Date
+
+@Schema
+struct Period {
+  @Column(default: Date(timeIntervalSince1970: 1_767_225_600)) let start: Date
+  @Column(default: Date.distantFuture) let end: Timestamp
+}
 
 @Schema
 struct Reply {

@@ -74,6 +74,8 @@ public struct Column<T: SQLRepresentable & Sendable>: ColumnRepresentable, SQLOp
     return column
   }
 
+  /// The value of a row inserted without this column. It is evaluated now and written into the
+  /// table, so `.default(Date())` gives every row this moment, not the time of its insert.
   public func `default`(_ value: T) -> Column {
     var column = self
     column.defaultValue = value
@@ -169,6 +171,12 @@ extension TableSchema {
     )
   }
 
+  /// Renames the table, with `ALTER TABLE … RENAME TO`.
+  ///
+  /// - Warning: Run `PRAGMA legacy_alter_table = OFF` on the connection first. Apple's SQLite has it
+  ///   on, which leaves views, and the bodies of triggers, on the old name. With foreign keys off,
+  ///   SQLite's default, it leaves the references of foreign keys on the old name too.
+  ///   `PRAGMA foreign_keys = ON` fixes only the references.
   public func rename(to newName: String) -> AlterTableStatement {
     AlterTableStatement(
       tableName: name,

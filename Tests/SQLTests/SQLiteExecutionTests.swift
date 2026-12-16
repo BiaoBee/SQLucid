@@ -163,6 +163,19 @@
       @Column let title: String
     }
 
+    // Every form of fixed date that `default:` takes.
+    @Schema(name: "periods")
+    struct Period {
+      @Column(.primaryKey) let id: Int
+      @Column(default: Date(timeIntervalSince1970: 0)) let epoch: Date
+      @Column(default: Date.init(timeIntervalSince1970: 1_000.5)) let later: Date
+      @Column(default: Foundation.Date(timeIntervalSince1970: -1.5)) let earlier: Foundation.Date
+      @Column(default: Date(timeIntervalSinceReferenceDate: +0)) let reference: Date?
+      @Column(default: Date.distantPast) let first: Date
+      @Column(default: Foundation.Date.distantFuture) let last: Date
+      @Column(default: nil) let closed: Date?
+    }
+
     @Schema(name: "folders")
     struct Folder {
       @Column(.primaryKey) let id: Int
@@ -322,6 +335,77 @@
       #expect(rows == [["it's", "1.5", "1970-01-01T00:00:00.000Z", "AB"]])
 
       try database.run(renderer.render(.dropTable(name: "things", ifExists: true)))
+    }
+
+    @Test("Each fixed Date default is stored as ISO 8601 text")
+    func testDateDefaults() throws {
+      let database = try SQLiteDatabase()
+      try database.run(renderer.renderCreateTable(Period.schema))
+      try database.run(renderer.render(Period.insert { .id(1) }))
+
+      let rows = try database.run(
+        "SELECT epoch, later, earlier, reference, first, last, closed FROM periods")
+      #expect(
+        rows == [
+          [
+            "1970-01-01T00:00:00.000Z", "1970-01-01T00:16:40.500Z", "1969-12-31T23:59:58.500Z",
+            "2001-01-01T00:00:00.000Z", "0001-01-01T00:00:00.000Z", "4001-01-01T00:00:00.000Z",
+            nil,
+          ]
+        ])
+    }
+
+    // The settings are explicit, since their defaults differ between SQLite builds. These pin what
+    // the warning on `rename(to:)` says.
+    @Test(
+      "Renaming a table updates references, views and triggers only with legacy_alter_table off",
+      arguments: [false, true], [false, true])
+    func testRenameReferencedTable(legacy: Bool, foreignKeys: Bool) throws {
+      let database = try SQLiteDatabase()
+      try database.run("PRAGMA legacy_alter_table = \(legacy ? "ON" : "OFF")")
+      try database.run("PRAGMA foreign_keys = \(foreignKeys ? "ON" : "OFF")")
+      try database.run(renderer.renderCreateTable(Folder.schema))
+      try database.run(renderer.renderCreateTable(File.schema))
+      try database.run("CREATE VIEW folder_ids AS SELECT id FROM folders")
+      try database.run(
+        "CREATE TRIGGER file_deleted AFTER DELETE ON files BEGIN DELETE FROM folders WHERE 0; END")
+
+      try database.run(renderer.render(Folder.schema.rename(to: "directories")))
+
+      func referencedTables(from table: String) throws -> Set<String?> {
+        let sql = "SELECT \"table\" FROM pragma_foreign_key_list('\(table)')"
+        return Set(try database.run(sql).map(\.[0]))
+      }
+      let referenced = legacy && !foreignKeys ? "folders" : "directories"
+      #expect(try referencedTables(from: "files") == [referenced])
+      #expect(try referencedTables(from: "directories") == [referenced])
+
+      let named = legacy ? "folders" : "directories"
+      for name in ["folder_ids", "file_deleted"] {
+        let sql = try database.run("SELECT sql FROM sqlite_master WHERE name = '\(name)'")
+        #expect(sql.first?.first??.contains(named) == true)
+      }
+    }
+
+    @Test("Turning legacy_alter_table off keeps a rename whole, inside a transaction too")
+    func testRenameWorkaround() throws {
+      let database = try SQLiteDatabase()
+      // Apple's defaults, under which a plain rename breaks all three.
+      try database.run("PRAGMA legacy_alter_table = ON")
+      try database.run("PRAGMA foreign_keys = OFF")
+      try database.run(renderer.renderCreateTable(Folder.schema))
+      try database.run(renderer.renderCreateTable(File.schema))
+      try database.run("CREATE VIEW folder_ids AS SELECT id FROM folders")
+
+      try database.run("BEGIN")
+      try database.run("PRAGMA legacy_alter_table = OFF")
+      try database.run(renderer.render(Folder.schema.rename(to: "directories")))
+      try database.run("COMMIT")
+
+      try database.run("PRAGMA foreign_keys = ON")
+      try database.run("INSERT INTO directories (id) VALUES (1)")
+      try database.run("INSERT INTO files (id, folder) VALUES (1, 1)")
+      #expect(try database.run("SELECT id FROM folder_ids") == [["1"]])
     }
 
     @Test("UPDATE, DELETE, and both upsert forms change the expected rows")

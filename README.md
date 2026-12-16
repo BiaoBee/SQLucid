@@ -110,7 +110,7 @@ Only properties annotated with `@Column` are included in the generated schema. `
 - `.primaryKey`
 - `.unique`
 - `.autoIncrement`, with `.primaryKey`: see below
-- `default:`
+- `default:`, which for a `Date` must be a fixed date: see below
 - `references:`, with `column:`, `onDelete:` and `onUpdate:`: see [Foreign keys](#foreign-keys)
 
 A column is nullable when its property is optional, such as `let age: Int?`, and `NOT NULL` otherwise. A primary key can't be optional.
@@ -122,6 +122,14 @@ Example:
 @Column(.primaryKey) let id: Int
 @Column(default: true) let active: Bool
 ```
+
+A default is written into `CREATE TABLE`, so it can't mean "now". `@Column(default: Date())` doesn't compile: every row would get the time the app created the schema. A `Date` takes `Date.distantPast`, `Date.distantFuture`, or an interval written as a number:
+
+```swift
+@Column(default: Date(timeIntervalSince1970: 0)) let syncedAt: Date
+```
+
+For the current time, set the column in each insert, such as `.createdAt(Date())`. The macro can't check inside your own types or a hand-written `.default(…)`, so keep those values fixed too.
 
 SQLite generates the id when you insert a row without one, as long as the primary key is a single `Int`. It can give a new row the id of a deleted one. If an id must never be used twice, such as an invoice number, add `.autoIncrement`:
 
@@ -496,6 +504,22 @@ User.schema.addColumn(Column<String?>(name: "bio"))              // nullable: no
 User.schema.addColumn(Column<Int>(name: "score"), default: 0)    // NOT NULL: default: is required
 ```
 
+**Before renaming a table, run `PRAGMA legacy_alter_table = OFF` on the connection.** Apple's SQLite has it on, and then `rename(to:)` leaves other parts of the database on the old name:
+
+| With `legacy_alter_table` on | Foreign key references | Views and trigger bodies |
+|---|---|---|
+| `foreign_keys` off, SQLite's default | old name | old name |
+| `foreign_keys` on | new name | old name |
+
+With it off, all of them follow the new name. It works inside a transaction too. This library doesn't open connections, so it can't set it for you:
+
+```sql
+PRAGMA legacy_alter_table = OFF;
+ALTER TABLE "users" RENAME TO "accounts";
+```
+
+With it off, SQLite also refuses the rename if a view in the database is already broken, and names the view.
+
 ## DML
 
 Writes start from the table type, and each line of a block sets one column with a leading dot: `.name("Ada")`. A line takes the column's type, so values can't be swapped or given the wrong type, and typing `.` lists the table's columns.
@@ -699,12 +723,19 @@ This is still an intentionally narrow DSL. Some notable gaps today:
 
 ## Next Directions
 
-Natural next steps for the project are:
+The project stays a SQL AST and renderer for SQLite: it writes SQL, and your app runs it.
+
+To decide later:
+
+- migrations and schema diffs
+- database operations, such as running statements and reading results
+- `RETURNING`, which is most useful once results can be read
+
+Not planned for the next milestone:
 
 - `CHECK` constraints
-- migration and schema diff support
-- broader query support such as `RETURNING` and subqueries
-- renderer abstraction for additional SQL dialects
+- subqueries
+- other SQL dialects
 
 ## License
 

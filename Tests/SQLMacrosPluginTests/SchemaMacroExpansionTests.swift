@@ -1146,6 +1146,9 @@ struct SchemaMacroExpansionTests {
   }
 }
 
+private let fixedDateMessage =
+  "default for Date must be a fixed date, such as Date(timeIntervalSince1970: 0): for the current time, set the column in each insert"
+
 /// Builds a case whose struct has a single member, for errors raised by `@Schema`, which then
 /// generates nothing.
 private func schemaError(
@@ -1677,6 +1680,90 @@ private let invalidCases: [InvalidMacroCase] = [
     member: #"@Column(default: "x") let v: Double"#,
     expandedMember: "let v: Double",
     message: "default for Double must be a numeric literal",
+    column: 5
+  ),
+  schemaError(
+    "Date() default",
+    member: "@Column(default: Date()) let v: Date",
+    expandedMember: "let v: Date",
+    message: fixedDateMessage,
+    column: 5
+  ),
+  schemaError(
+    "Date.now default",
+    member: "@Column(default: Date.now) let v: Date",
+    expandedMember: "let v: Date",
+    message: fixedDateMessage,
+    column: 5
+  ),
+  schemaError(
+    "Date.init() default",
+    member: "@Column(default: Date.init()) let v: Date",
+    expandedMember: "let v: Date",
+    message: fixedDateMessage,
+    column: 5
+  ),
+  schemaError(
+    "qualified Date() default",
+    member: "@Column(default: Foundation.Date()) let v: Foundation.Date",
+    expandedMember: "let v: Foundation.Date",
+    message: fixedDateMessage,
+    column: 5
+  ),
+  schemaError(
+    "Date() default on an optional",
+    member: "@Column(default: Date()) let v: Date?",
+    expandedMember: "let v: Date?",
+    message: fixedDateMessage,
+    column: 5
+  ),
+  schemaError(
+    "Date() default on a type alias",
+    member: "@Column(default: Date()) let v: Timestamp",
+    expandedMember: "let v: Timestamp",
+    message: fixedDateMessage,
+    column: 5
+  ),
+  schemaError(
+    "Date.now default on a type alias",
+    member: "@Column(default: Date.now) let v: Timestamp",
+    expandedMember: "let v: Timestamp",
+    message: fixedDateMessage,
+    column: 5
+  ),
+  schemaError(
+    "default relative to now",
+    member: "@Column(default: Date(timeIntervalSinceNow: 0)) let v: Date",
+    expandedMember: "let v: Date",
+    message: fixedDateMessage,
+    column: 5
+  ),
+  schemaError(
+    "default relative to another date",
+    member: "@Column(default: Date(timeInterval: 0, since: start)) let v: Date",
+    expandedMember: "let v: Date",
+    message: fixedDateMessage,
+    column: 5
+  ),
+  schemaError(
+    "default from a computed interval",
+    member: "@Column(default: Date(timeIntervalSince1970: seconds())) let v: Date",
+    expandedMember: "let v: Date",
+    message: fixedDateMessage,
+    column: 5
+  ),
+  schemaError(
+    "default moved from a fixed date",
+    member: "@Column(default: Date.distantPast.addingTimeInterval(seconds())) let v: Date",
+    expandedMember: "let v: Date",
+    message: fixedDateMessage,
+    column: 5
+  ),
+  schemaError(
+    "named Date default",
+    member: "@Column(default: launchDate) let v: Date",
+    expandedMember: "let v: Date",
+    message: fixedDateMessage,
     column: 5
   ),
 
