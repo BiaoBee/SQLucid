@@ -1,14 +1,67 @@
 # SQLucid
 
-`SQLucid` is a type-safe SQL DSL for Swift.
+[![Swift 6.2+](https://img.shields.io/badge/Swift-6.2%2B-F05138.svg)](https://swift.org)
+[![Platforms](https://img.shields.io/badge/Platforms-iOS%2015%20%7C%20macOS%2012%20%7C%20tvOS%2015%20%7C%20watchOS%209%20%7C%20visionOS%201-0A84FF.svg)](https://github.com/BiaoBee/SQLucid)
+[![Release](https://img.shields.io/github/v/release/BiaoBee/SQLucid)](https://github.com/BiaoBee/SQLucid/releases)
+[![License](https://img.shields.io/github/license/BiaoBee/SQLucid)](https://github.com/BiaoBee/SQLucid/blob/main/LICENSE)
 
-The project models SQL as Swift types instead of raw strings, with a macro-driven schema layer and a renderer that currently targets SQLite.
+SQLucid is a Swift package for writing SQLite SQL as typed Swift instead of
+strings. A `@Schema` macro turns a struct into a table, and queries, inserts,
+updates and deletes are written like SQL, so a wrong column, a value of the
+wrong type or a clause out of order is a compile error.
 
-## Status
+SQLucid writes SQL and doesn't run it. `SQLRenderer` returns each statement as
+SQL with `?` placeholders and the values to bind, and your app runs it with
+SQLite's C API or a library of its choice.
 
-0.1.0 is the first release. SQLucid writes SQL for SQLite: schemas, queries, inserts, updates, deletes and upserts. It doesn't open a database or run statements, so your app runs them, with SQLite's C API or a library of its choice.
+## Contents
 
-Before 1.0, any release can change the API. That includes a new case in `SQLValue`, `SQLStatement.Argument` or `SQLRenderError`, so give a `switch` over one of them a `default`. See [CHANGELOG.md](CHANGELOG.md) for what changed.
+- [Features](#features)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Quick Start](#quick-start)
+- [Safety](#safety)
+- [Defining Schema with Macros](#defining-schema-with-macros)
+  - [Columns](#columns)
+- [Building Expressions](#building-expressions)
+  - [Arithmetic](#arithmetic)
+- [Building Queries](#building-queries)
+  - [Conditions](#conditions)
+  - [Distinct rows](#distinct-rows)
+  - [Grouping](#grouping)
+  - [Sorting](#sorting)
+  - [Limiting](#limiting)
+  - [Joins and aliases](#joins-and-aliases)
+- [DDL](#ddl)
+- [DML](#dml)
+  - [Insert](#insert)
+  - [Update](#update)
+  - [Delete](#delete)
+  - [Upsert](#upsert)
+- [Rendering](#rendering)
+  - [Long and nested expressions](#long-and-nested-expressions)
+- [Supported SQL](#supported-sql)
+- [Stability and Limitations](#stability-and-limitations)
+  - [Roadmap](#roadmap)
+- [Development](#development)
+  - [Package Layout](#package-layout)
+  - [Design](#design)
+  - [Testing](#testing)
+- [References](#references)
+- [License](#license)
+
+## Features
+
+- `@Schema` and `@Column` turn a struct into a table: typed columns, primary keys, `UNIQUE`, defaults, `AUTOINCREMENT` and foreign keys.
+- Queries written like SQL: `Query { SELECT … FROM … JOIN … WHERE … GROUP_BY … HAVING … ORDER_BY … LIMIT … }`.
+- Typed writes: `User.insert { .id(1) }`, `User.update(where:) { … }`, `User.delete(where:)` and upserts.
+- DDL: `CREATE TABLE`, `DROP TABLE`, `CREATE INDEX`, `DROP INDEX` and `ALTER TABLE`.
+- Typed expressions, `SQLExpression<Value>`, with comparisons, arithmetic, text functions and aggregates.
+- Every value bound: rendered SQL holds only `?`, and the values come separately.
+- Mistakes the types can catch are compile errors. Mistakes that depend on values make rendering throw `SQLRenderError`.
+- Works in modules with MainActor default isolation, the default for new Xcode apps.
+- `Int64` columns, since `Int` is 32 bits on some Apple Watch models.
+- No dependencies but swift-syntax, which the macros need.
 
 ## Requirements
 
@@ -18,20 +71,44 @@ Before 1.0, any release can change the API. That includes a new case in `SQLValu
 
 ## Installation
 
-In Xcode, choose File > Add Package Dependencies, enter `https://github.com/BiaoBee/SQLucid`, and add the `SQLucid` library to your app. In a `Package.swift`:
+In Xcode, choose **File > Add Package Dependencies**, enter
+`https://github.com/BiaoBee/SQLucid`, and add the `SQLucid` library to your
+app's target.
+
+In a `Package.swift`:
 
 ```swift
-dependencies: [
-  .package(url: "https://github.com/BiaoBee/SQLucid.git", from: "0.1.0")
-],
-targets: [
-  .target(name: "MyApp", dependencies: [.product(name: "SQLucid", package: "SQLucid")])
-]
+// swift-tools-version: 6.2
+
+import PackageDescription
+
+let package = Package(
+  name: "Example",
+  platforms: [.macOS(.v12)],
+  dependencies: [
+    .package(url: "https://github.com/BiaoBee/SQLucid.git", from: "0.1.0")
+  ],
+  targets: [
+    .executableTarget(
+      name: "Example",
+      dependencies: [.product(name: "SQLucid", package: "SQLucid")]
+    )
+  ]
+)
 ```
 
-`@Schema` is a macro, so the first clean build also builds swift-syntax. On an M1 Pro, a debug build of a new app took about 10 seconds with SwiftPM's prebuilt swift-syntax, and about 25 seconds without it. A release build takes longer.
+Then import the library:
 
-## Quick start
+```swift
+import SQLucid
+```
+
+`@Schema` is a macro, so the first clean build also builds swift-syntax. On an
+M1 Pro, a debug build of a new app took about 10 seconds with SwiftPM's
+prebuilt swift-syntax, and about 25 seconds without it. A release build takes
+longer.
+
+## Quick Start
 
 ```swift
 import SQLucid
@@ -72,64 +149,6 @@ Prepare each statement's `sql` with SQLite and bind its `arguments` in order: se
 - Table, column and alias names are always quoted and escaped. They come from your code, not from values, and a name with a NUL character stops the app
 - `renderInline` writes values into the SQL as escaped literals, for logs, tests and DDL. Run what `render` returns instead, so values stay bound
 - A misspelt column of a hand-written table without `table:` can read as text on Apple's SQLite: see [hand-written tables](#joins-and-aliases)
-
-## Goals
-
-- Remove raw SQL strings from application code
-- Keep schema and query construction type-safe
-- Represent SQL as a structured AST
-- Make schema definitions ergonomic with Swift macros
-- Keep the implementation incremental and testable
-
-## Current Scope
-
-The repository currently includes:
-
-- Swift type to SQL type mapping through `SQLRepresentable`
-- Macro-driven schema generation with `@Schema` and `@Column`, with typed columns as `Column<T>`
-- Typed expressions, `SQLExpression<Value>`, for conditions and SQL function calls
-- Queries written like SQL: `Query { SELECT … FROM … JOIN … WHERE … GROUP_BY … HAVING … ORDER_BY … LIMIT … }`
-- Typed writes: `User.insert { .id(1) }`, `User.update(where:) { … }`, `User.delete(where:)` and upserts
-- SQLite rendering for:
-  - `SELECT`
-  - `CREATE TABLE`
-  - `DROP TABLE`
-  - `CREATE INDEX`
-  - `DROP INDEX`
-  - `ALTER TABLE`
-  - `INSERT`
-  - `UPDATE`
-  - `DELETE`
-  - SQLite upsert forms
-- bound parameters: writes and queries render as SQL with `?` and the values to bind
-
-## Package Layout
-
-- [Sources/SQLucid](Sources/SQLucid): public DSL, the internal AST, schema model, and SQLite renderer
-- [Sources/SQLucidMacrosPlugin](Sources/SQLucidMacrosPlugin): macro expansion implementation
-- [Tests/SQLucidTests](Tests/SQLucidTests): API, rendering, precondition and SQLite execution tests
-- [Tests/SQLucidMacrosPluginTests](Tests/SQLucidMacrosPluginTests): macro expansion tests
-- [CompileFailures](CompileFailures): code that must not compile, checked by [Scripts/check-compile-failures.sh](Scripts/check-compile-failures.sh)
-
-## Core Ideas
-
-The package is layered around a small compiler-like pipeline:
-
-```text
-@Schema model types and SQLRepresentable values
-    ↓
-Column<T> and SQLExpression<Value>
-    ↓
-Query { … }, insert / update / delete blocks, TableSchema
-    ↓
-AST (internal)
-    ↓
-SQLRenderer
-    ↓
-SQLite SQL string
-```
-
-The important design rule is that the AST is the source of truth. SQL strings are a rendering target, not the primary representation. The AST is internal: code outside the package builds it only through the typed DSL, so it can't build a statement the types would reject.
 
 ## Defining Schema with Macros
 
@@ -714,7 +733,67 @@ What the library can write today, against SQLite's syntax:
 | Indexes | `CREATE INDEX` on columns, with `UNIQUE` and `IF NOT EXISTS`, `DROP INDEX` | partial indexes, indexes on expressions, `ASC` or `DESC` columns |
 | Everything else | | transactions, views, triggers, virtual tables, `PRAGMA` |
 
-## Testing
+## Stability and Limitations
+
+0.1.0 is the first release. Before 1.0, any release can change the API. That
+includes a new case in `SQLValue`, `SQLStatement.Argument` or `SQLRenderError`,
+so give a `switch` over one of them a `default`. See [CHANGELOG.md](CHANGELOG.md)
+for what changed in each release.
+
+This is still an intentionally narrow DSL. Some notable gaps today:
+
+- no execution layer or database adapter
+- no migrations or schema diffing
+- SQL that isn't covered yet, such as subqueries, `CASE` and `RETURNING`: see [Supported SQL](#supported-sql)
+- no dialect abstraction beyond the current SQLite renderer
+
+### Roadmap
+
+The project stays a SQL AST and renderer for SQLite: it writes SQL, and your app runs it.
+
+To decide later:
+
+- migrations and schema diffs
+- database operations, such as running statements and reading results
+- `RETURNING`, which is most useful once results can be read
+
+Not planned for the next milestone:
+
+- `CHECK` constraints
+- subqueries
+- other SQL dialects
+
+## Development
+
+### Package Layout
+
+- [Sources/SQLucid](Sources/SQLucid): public DSL, the internal AST, schema model, and SQLite renderer
+- [Sources/SQLucidMacrosPlugin](Sources/SQLucidMacrosPlugin): macro expansion implementation
+- [Tests/SQLucidTests](Tests/SQLucidTests): API, rendering, precondition and SQLite execution tests
+- [Tests/SQLucidMacrosPluginTests](Tests/SQLucidMacrosPluginTests): macro expansion tests
+- [CompileFailures](CompileFailures): code that must not compile, checked by [Scripts/check-compile-failures.sh](Scripts/check-compile-failures.sh)
+
+### Design
+
+The package is layered around a small compiler-like pipeline:
+
+```text
+@Schema model types and SQLRepresentable values
+    ↓
+Column<T> and SQLExpression<Value>
+    ↓
+Query { … }, insert / update / delete blocks, TableSchema
+    ↓
+AST (internal)
+    ↓
+SQLRenderer
+    ↓
+SQLite SQL string
+```
+
+The important design rule is that the AST is the source of truth. SQL strings are a rendering target, not the primary representation. The AST is internal: code outside the package builds it only through the typed DSL, so it can't build a statement the types would reject.
+
+### Testing
 
 The project is backed by focused API-shape and SQL rendering tests in [Tests/SQLucidTests](Tests/SQLucidTests), and macro expansion tests in [Tests/SQLucidMacrosPluginTests](Tests/SQLucidMacrosPluginTests). Tests check that rendering throws `SQLRenderError` on mistakes that depend on values, and exit tests that the safety nets for the internal API stop, with their message. Execution tests prepare the rendered SQL on SQLite and bind its arguments, as an app would.
 
@@ -730,30 +809,15 @@ Code that must not compile, such as a value of the wrong type or a clause out of
 Scripts/check-compile-failures.sh
 ```
 
-## Current Limitations
+## References
 
-This is still an intentionally narrow DSL. Some notable gaps today:
-
-- no execution layer or database adapter
-- no migrations or schema diffing
-- SQL that isn't covered yet, such as subqueries, `CASE` and `RETURNING`: see [Supported SQL](#supported-sql)
-- no dialect abstraction beyond the current SQLite renderer
-
-## Next Directions
-
-The project stays a SQL AST and renderer for SQLite: it writes SQL, and your app runs it.
-
-To decide later:
-
-- migrations and schema diffs
-- database operations, such as running statements and reading results
-- `RETURNING`, which is most useful once results can be read
-
-Not planned for the next milestone:
-
-- `CHECK` constraints
-- subqueries
-- other SQL dialects
+- [Docs/Columns.md](Docs/Columns.md): every `@Column` option, custom types and foreign keys
+- [CHANGELOG.md](CHANGELOG.md)
+- [SQLite's SQL syntax](https://www.sqlite.org/lang.html) and [datatypes](https://www.sqlite.org/datatype3.html)
+- [SQLite's quirks](https://www.sqlite.org/quirks.html), including double-quoted strings
+- [SQLite's limits](https://www.sqlite.org/limits.html)
+- [Swift macros](https://docs.swift.org/swift-book/documentation/the-swift-programming-language/macros/)
+- [swift-syntax](https://github.com/swiftlang/swift-syntax)
 
 ## License
 
