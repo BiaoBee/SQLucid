@@ -7,8 +7,9 @@ import Foundation
 import SQLucid
 import Testing
 
-// The README's examples, with the models it declares, rendering the SQL it shows. Like the
-// public API tests, this file has no `@testable`. If a test here changes, update README.md too.
+// The examples in README.md and Docs/, with the models they declare, rendering the SQL they show.
+// Like the public API tests, this file has no `@testable`. If a test here changes, update the
+// document it comes from too.
 
 @Suite("README examples")
 struct ReadmeTests {

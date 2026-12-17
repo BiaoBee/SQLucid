@@ -18,6 +18,16 @@ struct Odd {
   @Column(name: "say\"\u{301}") let say: String
 }
 
+// SQLite folds only ASCII letters, so these are two names. An #if without a @Column is fine.
+@Schema
+struct Accents {
+  @Column(name: "é") let lower: String
+  @Column(name: "É") let upper: String
+  #if DEBUG
+    var note: String { "" }
+  #endif
+}
+
 @Schema
 struct Reply {
   @Column(.primaryKey, .autoIncrement) let id: Int

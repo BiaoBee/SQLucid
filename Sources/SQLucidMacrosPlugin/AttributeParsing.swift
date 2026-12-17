@@ -108,9 +108,16 @@ func namesGeneratedType(_ type: TypeSyntax) -> String? {
 
 func storedColumns(in structDecl: StructDeclSyntax) throws -> [StoredColumn] {
   try checkNestedTypeNames(in: structDecl)
+  if let attribute = columnInsideIfConfig(in: structDecl.memberBlock.members) {
+    throw macroError(
+      "@Column can't be inside #if, since @Schema can't tell which branch is compiled and would leave the column out of the table: move it out of the #if",
+      at: Syntax(attribute)
+    )
+  }
   let structName = structDecl.name.text.replacingOccurrences(of: "`", with: "")
   var columns: [StoredColumn] = []
-  var seenColumnNames = Set<String>()
+  // Each column name so far, by its SQLite-folded spelling.
+  var seenColumnNames: [String: String] = [:]
 
   for member in structDecl.memberBlock.members {
     guard let variable = member.decl.as(VariableDeclSyntax.self) else {
@@ -187,9 +194,15 @@ func storedColumns(in structDecl: StructDeclSyntax) throws -> [StoredColumn] {
         for: attributeFlags, isOptional: isOptional, at: sourceNode)
 
       let columnName = attributeFlags.explicitName ?? unescapedName
-      if !seenColumnNames.insert(columnName).inserted {
-        throw macroError("duplicate column name '\(columnName)'", at: sourceNode)
+      if let seen = seenColumnNames[sqliteFolded(columnName)] {
+        throw macroError(
+          seen == columnName
+            ? "duplicate column name '\(columnName)'"
+            : "column '\(columnName)' has the same name as '\(seen)', since SQLite ignores the case of names",
+          at: sourceNode
+        )
       }
+      seenColumnNames[sqliteFolded(columnName)] = columnName
 
       columns.append(
         StoredColumn(
@@ -211,6 +224,47 @@ func storedColumns(in structDecl: StructDeclSyntax) throws -> [StoredColumn] {
   }
 
   return columns
+}
+
+/// The first `@Column` inside an `#if`, at any depth. The macro sees every branch and can't tell
+/// which one is compiled, so it would leave such a column out of the table.
+private func columnInsideIfConfig(in members: MemberBlockItemListSyntax) -> AttributeSyntax? {
+  for member in members {
+    guard let ifConfig = member.decl.as(IfConfigDeclSyntax.self) else {
+      continue
+    }
+    for clause in ifConfig.clauses {
+      guard case .decls(let decls) = clause.elements else {
+        continue
+      }
+      for decl in decls {
+        let column = decl.decl.as(VariableDeclSyntax.self)?.attributes.lazy
+          .compactMap { $0.as(AttributeSyntax.self) }
+          .first { $0.baseName == "Column" }
+        if let column {
+          return column
+        }
+      }
+      if let column = columnInsideIfConfig(in: decls) {
+        return column
+      }
+    }
+  }
+  return nil
+}
+
+/// The name as SQLite compares it: it folds only ASCII letters, so `id` and `ID` are one name, and
+/// `é` and `É` are two.
+func sqliteFolded(_ name: String) -> String {
+  var scalars = String.UnicodeScalarView()
+  for scalar in name.unicodeScalars {
+    if ("A"..."Z").contains(scalar), let lower = Unicode.Scalar(scalar.value + 32) {
+      scalars.append(lower)
+    } else {
+      scalars.append(scalar)
+    }
+  }
+  return String(scalars)
 }
 
 func attributeFlags(from attributes: [AttributeSyntax]) throws -> AttributeFlags {

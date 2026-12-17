@@ -153,7 +153,7 @@
       @Column(name: "manager_id") let managerId: Int?
     }
 
-    // The composite primary key example from the README.
+    // The composite primary key example from Docs/Columns.md.
     @Schema(primaryKey: ["user_id", "role"])
     struct Membership {
       @Column(name: "user_id") let userId: Int
@@ -292,7 +292,7 @@
       }
     }
 
-    @Test("The README composite primary key works and is enforced")
+    @Test("The documented composite primary key works and is enforced")
     func testCompositePrimaryKey() throws {
       let database = try SQLiteDatabase()
       try database.run(renderer.renderCreateTable(Membership.schema))

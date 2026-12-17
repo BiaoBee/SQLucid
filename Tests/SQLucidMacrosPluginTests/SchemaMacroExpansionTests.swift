@@ -1146,6 +1146,9 @@ struct SchemaMacroExpansionTests {
   }
 }
 
+private let columnInsideIfMessage =
+  "@Column can't be inside #if, since @Schema can't tell which branch is compiled and would leave the column out of the table: move it out of the #if"
+
 private let fixedDateMessage =
   "default for Date must be a fixed date, such as Date(timeIntervalSince1970: 0): for the current time, set the column in each insert"
 
@@ -1356,6 +1359,102 @@ private let invalidCases: [InvalidMacroCase] = [
       """,
     message: "duplicate column name 'a'",
     line: 4,
+    column: 5
+  ),
+  InvalidMacroCase(
+    name: "column names that differ only in case",
+    source: """
+      @Schema
+      struct A {
+          @Column let id: Int
+          @Column let ID: Int
+      }
+      """,
+    expanded: """
+      struct A {
+          let id: Int
+          let ID: Int
+      }
+      """,
+    message: "column 'ID' has the same name as 'id', since SQLite ignores the case of names",
+    line: 4,
+    column: 5
+  ),
+  InvalidMacroCase(
+    name: "column name that differs from a property only in case",
+    source: """
+      @Schema
+      struct A {
+          @Column(name: "Title") let heading: String
+          @Column let title: String
+      }
+      """,
+    expanded: """
+      struct A {
+          let heading: String
+          let title: String
+      }
+      """,
+    message: "column 'title' has the same name as 'Title', since SQLite ignores the case of names",
+    line: 4,
+    column: 5
+  ),
+  InvalidMacroCase(
+    name: "column inside #if",
+    source: """
+      @Schema
+      struct A {
+          @Column let id: Int
+          #if DEBUG
+          @Column let debug: Int
+          #endif
+      }
+      """,
+    expanded: """
+      struct A {
+          let id: Int
+          #if DEBUG
+          let debug: Int
+          #endif
+      }
+      """,
+    message: columnInsideIfMessage,
+    line: 5,
+    column: 5
+  ),
+  InvalidMacroCase(
+    name: "column inside #else of a nested #if",
+    source: """
+      @Schema
+      struct A {
+          @Column let id: Int
+          #if os(iOS)
+          let other: Int
+          #else
+          #if DEBUG
+          let more: Int
+          #else
+          @Column let debug: Int
+          #endif
+          #endif
+      }
+      """,
+    expanded: """
+      struct A {
+          let id: Int
+          #if os(iOS)
+          let other: Int
+          #else
+          #if DEBUG
+          let more: Int
+          #else
+          let debug: Int
+          #endif
+          #endif
+      }
+      """,
+    message: columnInsideIfMessage,
+    line: 10,
     column: 5
   ),
 
