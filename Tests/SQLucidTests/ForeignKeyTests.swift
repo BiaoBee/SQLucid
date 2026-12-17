@@ -66,32 +66,38 @@ struct ForeignKeyTests {
     }
   }
 
-  @Test("A hand-written reference to a column without a table stops")
-  func testReferenceWithoutTable() async {
-    let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
-      let column = Column<Int>(name: "a").references(Column<Int>(name: "id"))
-      _ = try? SQLRenderer().renderCreateTable(TableSchema(name: "t", columns: [column]))
+  #if os(macOS) || os(Linux) || os(Windows)
+    @Test("A hand-written reference to a column without a table stops")
+    func testReferenceWithoutTable() async {
+      let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
+        let column = Column<Int>(name: "a").references(Column<Int>(name: "id"))
+        _ = try? SQLRenderer().renderCreateTable(TableSchema(name: "t", columns: [column]))
+      }
+      expectStopMessage(result, "'a' references 'id', a column without a table")
     }
-    expectStopMessage(result, "'a' references 'id', a column without a table")
-  }
+  #endif
 
-  @Test("A hand-written SET NULL on a NOT NULL column stops")
-  func testSetNullOnNotNull() async {
-    let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
-      let id = Column<Int>(name: "id", table: "users")
-      let column = Column<Int>(name: "a").references(id, onDelete: .setNull)
-      _ = try? SQLRenderer().renderCreateTable(TableSchema(name: "t", columns: [column]))
+  #if os(macOS) || os(Linux) || os(Windows)
+    @Test("A hand-written SET NULL on a NOT NULL column stops")
+    func testSetNullOnNotNull() async {
+      let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
+        let id = Column<Int>(name: "id", table: "users")
+        let column = Column<Int>(name: "a").references(id, onDelete: .setNull)
+        _ = try? SQLRenderer().renderCreateTable(TableSchema(name: "t", columns: [column]))
+      }
+      expectStopMessage(result, "ON DELETE SET NULL needs an optional column: 'a'")
     }
-    expectStopMessage(result, "ON DELETE SET NULL needs an optional column: 'a'")
-  }
+  #endif
 
-  @Test("A hand-written SET DEFAULT on a NOT NULL column without a default stops")
-  func testSetDefaultWithoutDefault() async {
-    let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
-      let id = Column<Int>(name: "id", table: "users")
-      let column = Column<Int>(name: "a").references(id, onUpdate: .setDefault)
-      _ = try? SQLRenderer().renderCreateTable(TableSchema(name: "t", columns: [column]))
+  #if os(macOS) || os(Linux) || os(Windows)
+    @Test("A hand-written SET DEFAULT on a NOT NULL column without a default stops")
+    func testSetDefaultWithoutDefault() async {
+      let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
+        let id = Column<Int>(name: "id", table: "users")
+        let column = Column<Int>(name: "a").references(id, onUpdate: .setDefault)
+        _ = try? SQLRenderer().renderCreateTable(TableSchema(name: "t", columns: [column]))
+      }
+      expectStopMessage(result, "ON UPDATE SET DEFAULT needs a default or an optional column: 'a'")
     }
-    expectStopMessage(result, "ON UPDATE SET DEFAULT needs a default or an optional column: 'a'")
-  }
+  #endif
 }

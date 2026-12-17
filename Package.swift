@@ -6,11 +6,13 @@ import PackageDescription
 
 let package = Package(
   name: "SQLucid",
+  // The oldest versions CI builds for. The current Xcode builds nothing older.
   platforms: [
-    .macOS(.v10_15),
-    .iOS(.v13),
-    .tvOS(.v13),
-    .watchOS(.v6),
+    .macOS(.v12),
+    .iOS(.v15),
+    .tvOS(.v15),
+    .watchOS(.v9),
+    .visionOS(.v1),
   ],
   products: [
     .library(

@@ -45,18 +45,20 @@ struct WritePreconditionTests {
     #expect(error?.description.hasSuffix("every row must set the same columns") == true)
   }
 
-  @Test("An insert value from a column or expression stops")
-  func testInsertFromColumn() async {
-    let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
-      let a = Column<Int>(name: "a")
-      let b = Column<Int>(name: "b")
-      _ = TableSchema(name: "t", columns: [a, b]).insert {
-        a.set(1)
-        b.set(a.abs())
+  #if os(macOS) || os(Linux) || os(Windows)
+    @Test("An insert value from a column or expression stops")
+    func testInsertFromColumn() async {
+      let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
+        let a = Column<Int>(name: "a")
+        let b = Column<Int>(name: "b")
+        _ = TableSchema(name: "t", columns: [a, b]).insert {
+          a.set(1)
+          b.set(a.abs())
+        }
       }
+      expectStopMessage(result, "INSERT sets 'b' from a column or expression")
     }
-    expectStopMessage(result, "INSERT sets 'b' from a column or expression")
-  }
+  #endif
 
   @Test("A column set twice throws when an insert is rendered")
   func testInsertColumnSetTwice() throws {
@@ -99,65 +101,71 @@ struct WritePreconditionTests {
     }
   }
 
-  @Test("Inserting into a column of another table stops, in any row")
-  func testInsertColumnOfAnotherTable() async {
-    let first = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
-      let a = Column<Int>(name: "a", table: "other")
-      _ = TableSchema(name: "t", columns: [Column<Int>(name: "a")]).insert { a.set(1) }
-    }
-    expectStopMessage(first, "INSERT on 't' sets 'other.a'")
-
-    // Row 2 sets a column of the same name, so only the table check can catch it.
-    let later = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
-      let own = Column<Int>(name: "a", table: "t")
-      let other = Column<Int>(name: "a", table: "other")
-      _ = TableSchema(name: "t", columns: [own]).insert([1, 2]) { value in
-        if value == 1 { own.set(value) } else { other.set(value) }
+  #if os(macOS) || os(Linux) || os(Windows)
+    @Test("Inserting into a column of another table stops, in any row")
+    func testInsertColumnOfAnotherTable() async {
+      let first = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
+        let a = Column<Int>(name: "a", table: "other")
+        _ = TableSchema(name: "t", columns: [Column<Int>(name: "a")]).insert { a.set(1) }
       }
-    }
-    expectStopMessage(later, "INSERT on 't' sets 'other.a'")
-  }
+      expectStopMessage(first, "INSERT on 't' sets 'other.a'")
 
-  @Test("Updating a column of another table or alias stops, whatever its value")
-  func testUpdateColumnOfAnotherTable() async {
-    let fromValue = await #expect(
-      processExitsWith: .failure, observing: [\.standardErrorContent]
-    ) {
-      let a = Column<Int>(name: "a", table: "x")
-      _ = TableSchema(name: "t", columns: [Column<Int>(name: "a")])
-        .update(where: a > 0) { a.set(1) }
+      // Row 2 sets a column of the same name, so only the table check can catch it.
+      let later = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
+        let own = Column<Int>(name: "a", table: "t")
+        let other = Column<Int>(name: "a", table: "other")
+        _ = TableSchema(name: "t", columns: [own]).insert([1, 2]) { value in
+          if value == 1 { own.set(value) } else { other.set(value) }
+        }
+      }
+      expectStopMessage(later, "INSERT on 't' sets 'other.a'")
     }
-    expectStopMessage(fromValue, "UPDATE on 't' sets 'x.a'")
+  #endif
 
-    let fromExpression = await #expect(
-      processExitsWith: .failure, observing: [\.standardErrorContent]
-    ) {
-      let own = Column<Int>(name: "a", table: "t")
-      let aliased = Column<Int>(name: "a", table: "x")
-      _ = TableSchema(name: "t", columns: [own]).update { aliased.set(own) }
-    }
-    expectStopMessage(fromExpression, "UPDATE on 't' sets 'x.a'")
+  #if os(macOS) || os(Linux) || os(Windows)
+    @Test("Updating a column of another table or alias stops, whatever its value")
+    func testUpdateColumnOfAnotherTable() async {
+      let fromValue = await #expect(
+        processExitsWith: .failure, observing: [\.standardErrorContent]
+      ) {
+        let a = Column<Int>(name: "a", table: "x")
+        _ = TableSchema(name: "t", columns: [Column<Int>(name: "a")])
+          .update(where: a > 0) { a.set(1) }
+      }
+      expectStopMessage(fromValue, "UPDATE on 't' sets 'x.a'")
 
-    let optionalFromExpression = await #expect(
-      processExitsWith: .failure, observing: [\.standardErrorContent]
-    ) {
-      let own = Column<Int>(name: "a", table: "t")
-      let aliased = Column<Int?>(name: "b", table: "x")
-      _ = TableSchema(name: "t", columns: [own]).update { aliased.set(own) }
-    }
-    expectStopMessage(optionalFromExpression, "UPDATE on 't' sets 'x.b'")
-  }
+      let fromExpression = await #expect(
+        processExitsWith: .failure, observing: [\.standardErrorContent]
+      ) {
+        let own = Column<Int>(name: "a", table: "t")
+        let aliased = Column<Int>(name: "a", table: "x")
+        _ = TableSchema(name: "t", columns: [own]).update { aliased.set(own) }
+      }
+      expectStopMessage(fromExpression, "UPDATE on 't' sets 'x.a'")
 
-  @Test("Upserting a column of another table stops")
-  func testUpsertColumnOfAnotherTable() async {
-    let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
-      let a = Column<Int>(name: "a")
-      let other = Column<Int>(name: "b", table: "other")
-      _ = TableSchema(name: "t", columns: [a]).insert { a.set(1) }
-        .onConflictUpdate { other.set(1) }
+      let optionalFromExpression = await #expect(
+        processExitsWith: .failure, observing: [\.standardErrorContent]
+      ) {
+        let own = Column<Int>(name: "a", table: "t")
+        let aliased = Column<Int?>(name: "b", table: "x")
+        _ = TableSchema(name: "t", columns: [own]).update { aliased.set(own) }
+      }
+      expectStopMessage(optionalFromExpression, "UPDATE on 't' sets 'x.b'")
     }
-    expectStopMessage(result, "ON CONFLICT DO UPDATE on 't' sets 'other.b'")
-  }
+  #endif
+
+  #if os(macOS) || os(Linux) || os(Windows)
+    @Test("Upserting a column of another table stops")
+    func testUpsertColumnOfAnotherTable() async {
+      let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
+        let a = Column<Int>(name: "a")
+        let other = Column<Int>(name: "b", table: "other")
+        _ = TableSchema(name: "t", columns: [a]).insert { a.set(1) }
+          .onConflictUpdate { other.set(1) }
+      }
+      expectStopMessage(result, "ON CONFLICT DO UPDATE on 't' sets 'other.b'")
+    }
+  #endif
 
   @Test("An update value read from another table or alias throws when rendered")
   func testUpdateValueFromAnotherTable() throws {
@@ -193,36 +201,42 @@ struct WritePreconditionTests {
     }
   }
 
-  @Test("An index on é naming a column of É stops")
-  func testIndexOnAnotherTableByCase() async {
-    let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
-      let accented = Column<Int>(name: "a", table: "é")
-      let capital = Column<Int>(name: "a", table: "É")
-      _ = TableSchema(name: "é", columns: [accented]).index(
-        name: "i", columns: [capital], isUnique: false, ifNotExists: false)
+  #if os(macOS) || os(Linux) || os(Windows)
+    @Test("An index on é naming a column of É stops")
+    func testIndexOnAnotherTableByCase() async {
+      let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
+        let accented = Column<Int>(name: "a", table: "é")
+        let capital = Column<Int>(name: "a", table: "É")
+        _ = TableSchema(name: "é", columns: [accented]).index(
+          name: "i", columns: [capital], isUnique: false, ifNotExists: false)
+      }
+      expectStopMessage(result, "CREATE INDEX on 'é' names 'É.a'")
     }
-    expectStopMessage(result, "CREATE INDEX on 'é' names 'É.a'")
-  }
+  #endif
 
-  @Test("excluded outside an upsert stops")
-  func testExcludedInUpdate() async {
-    let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
-      let a = Column<Int>(name: "a")
-      _ = TableSchema(name: "t", columns: [a]).update { a.set(a.excluded) }
+  #if os(macOS) || os(Linux) || os(Windows)
+    @Test("excluded outside an upsert stops")
+    func testExcludedInUpdate() async {
+      let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
+        let a = Column<Int>(name: "a")
+        _ = TableSchema(name: "t", columns: [a]).update { a.set(a.excluded) }
+      }
+      expectStopMessage(result, "excluded is only readable in onConflictUpdate")
     }
-    expectStopMessage(result, "excluded is only readable in onConflictUpdate")
-  }
+  #endif
 
-  @Test("An upsert reading excluded through a column of another table stops")
-  func testExcludedOfAnotherTable() async {
-    let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
-      let a = Column<Int>(name: "a", table: "t")
-      let b = Column<Int>(name: "a", table: "other")
-      _ = TableSchema(name: "t", columns: [a]).insert { a.set(1) }
-        .onConflictUpdate(columns: a) { a.set(b.excluded) }
+  #if os(macOS) || os(Linux) || os(Windows)
+    @Test("An upsert reading excluded through a column of another table stops")
+    func testExcludedOfAnotherTable() async {
+      let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
+        let a = Column<Int>(name: "a", table: "t")
+        let b = Column<Int>(name: "a", table: "other")
+        _ = TableSchema(name: "t", columns: [a]).insert { a.set(1) }
+          .onConflictUpdate(columns: a) { a.set(b.excluded) }
+      }
+      expectStopMessage(result, "excluded is the row inserted into 't'")
     }
-    expectStopMessage(result, "excluded is the row inserted into 't'")
-  }
+  #endif
 
   @Test("An update or upsert whose lines are all skipped throws when rendered")
   func testAllSkipped() throws {
@@ -241,14 +255,16 @@ struct WritePreconditionTests {
     }
   }
 
-  @Test("A conflict target of another table stops")
-  func testConflictTarget() async {
-    let other = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
-      let a = Column<Int>(name: "a")
-      let b = Column<Int>(name: "a", table: "other")
-      _ = TableSchema(name: "t", columns: [a]).insert { a.set(1) }
-        .onConflictDoNothing(columns: b)
+  #if os(macOS) || os(Linux) || os(Windows)
+    @Test("A conflict target of another table stops")
+    func testConflictTarget() async {
+      let other = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
+        let a = Column<Int>(name: "a")
+        let b = Column<Int>(name: "a", table: "other")
+        _ = TableSchema(name: "t", columns: [a]).insert { a.set(1) }
+          .onConflictDoNothing(columns: b)
+      }
+      expectStopMessage(other, "ON CONFLICT on 't' names 'other.a'")
     }
-    expectStopMessage(other, "ON CONFLICT on 't' names 'other.a'")
-  }
+  #endif
 }

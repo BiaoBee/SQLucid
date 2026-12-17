@@ -7,56 +7,68 @@ import Testing
 /// those that can depend on values throw `SQLRenderError`.
 @Suite("Renderer preconditions")
 struct RendererPreconditionTests {
-  @Test("CREATE TABLE without columns stops")
-  func testCreateTableWithoutColumns() async {
-    await #expect(processExitsWith: .failure) {
-      _ = try? SQLRenderer().renderCreateTable(TableSchema(name: "t", columns: []))
+  #if os(macOS) || os(Linux) || os(Windows)
+    @Test("CREATE TABLE without columns stops")
+    func testCreateTableWithoutColumns() async {
+      await #expect(processExitsWith: .failure) {
+        _ = try? SQLRenderer().renderCreateTable(TableSchema(name: "t", columns: []))
+      }
     }
-  }
+  #endif
 
-  @Test("CREATE TABLE with an unknown primary key column stops")
-  func testCreateTableWithUnknownPrimaryKey() async {
-    await #expect(processExitsWith: .failure) {
-      let schema = TableSchema(
-        name: "t", columns: [Column<Int>(name: "a")], primaryKey: ["nope"])
-      _ = try? SQLRenderer().renderCreateTable(schema)
+  #if os(macOS) || os(Linux) || os(Windows)
+    @Test("CREATE TABLE with an unknown primary key column stops")
+    func testCreateTableWithUnknownPrimaryKey() async {
+      await #expect(processExitsWith: .failure) {
+        let schema = TableSchema(
+          name: "t", columns: [Column<Int>(name: "a")], primaryKey: ["nope"])
+        _ = try? SQLRenderer().renderCreateTable(schema)
+      }
     }
-  }
+  #endif
 
-  @Test("CREATE TABLE with an optional primary key column stops")
-  func testCreateTableWithOptionalPrimaryKey() async {
-    await #expect(processExitsWith: .failure) {
-      let schema = TableSchema(
-        name: "t", columns: [Column<Int?>(name: "a")], primaryKey: ["a"])
-      _ = try? SQLRenderer().renderCreateTable(schema)
+  #if os(macOS) || os(Linux) || os(Windows)
+    @Test("CREATE TABLE with an optional primary key column stops")
+    func testCreateTableWithOptionalPrimaryKey() async {
+      await #expect(processExitsWith: .failure) {
+        let schema = TableSchema(
+          name: "t", columns: [Column<Int?>(name: "a")], primaryKey: ["a"])
+        _ = try? SQLRenderer().renderCreateTable(schema)
+      }
     }
-  }
+  #endif
 
-  @Test("AUTOINCREMENT on a column that isn't the only primary key stops")
-  func testAutoIncrementWithoutPrimaryKey() async {
-    let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
-      let schema = TableSchema(name: "t", columns: [Column<Int>(name: "a").autoIncrement()])
-      _ = try? SQLRenderer().renderCreateTable(schema)
+  #if os(macOS) || os(Linux) || os(Windows)
+    @Test("AUTOINCREMENT on a column that isn't the only primary key stops")
+    func testAutoIncrementWithoutPrimaryKey() async {
+      let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
+        let schema = TableSchema(name: "t", columns: [Column<Int>(name: "a").autoIncrement()])
+        _ = try? SQLRenderer().renderCreateTable(schema)
+      }
+      expectStopMessage(result, "AUTOINCREMENT column 'a' must be the only PRIMARY KEY column")
     }
-    expectStopMessage(result, "AUTOINCREMENT column 'a' must be the only PRIMARY KEY column")
-  }
+  #endif
 
-  @Test("CREATE INDEX without columns stops")
-  func testCreateIndexWithoutColumns() async {
-    await #expect(processExitsWith: .failure) {
-      _ = SQLRenderer().renderCreateIndex(
-        IndexDefinition(name: "i", tableName: "t", columns: []))
+  #if os(macOS) || os(Linux) || os(Windows)
+    @Test("CREATE INDEX without columns stops")
+    func testCreateIndexWithoutColumns() async {
+      await #expect(processExitsWith: .failure) {
+        _ = SQLRenderer().renderCreateIndex(
+          IndexDefinition(name: "i", tableName: "t", columns: []))
+      }
     }
-  }
+  #endif
 
-  @Test("CREATE INDEX on a column of another table stops")
-  func testCreateIndexOnAnotherTable() async {
-    let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
-      let schema = TableSchema(name: "t", columns: [Column<Int>(name: "a")])
-      _ = schema.index(name: "i", columns: Column<Int>(name: "a", table: "other"))
+  #if os(macOS) || os(Linux) || os(Windows)
+    @Test("CREATE INDEX on a column of another table stops")
+    func testCreateIndexOnAnotherTable() async {
+      let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
+        let schema = TableSchema(name: "t", columns: [Column<Int>(name: "a")])
+        _ = schema.index(name: "i", columns: Column<Int>(name: "a", table: "other"))
+      }
+      expectStopMessage(result, "CREATE INDEX on 't' names 'other.a'")
     }
-    expectStopMessage(result, "CREATE INDEX on 't' names 'other.a'")
-  }
+  #endif
 
   @Test("INSERT without rows throws")
   func testInsertWithoutRows() throws {
@@ -91,34 +103,38 @@ struct RendererPreconditionTests {
     }
   }
 
-  @Test("ADD COLUMN with NOT NULL and no default stops")
-  func testAddNotNullColumnWithoutDefault() async {
-    await #expect(processExitsWith: .failure) {
-      _ = try? SQLRenderer().render(
-        AlterTableStatement(tableName: "t", operation: .addColumn(Column<Int>(name: "b"))))
+  #if os(macOS) || os(Linux) || os(Windows)
+    @Test("ADD COLUMN with NOT NULL and no default stops")
+    func testAddNotNullColumnWithoutDefault() async {
+      await #expect(processExitsWith: .failure) {
+        _ = try? SQLRenderer().render(
+          AlterTableStatement(tableName: "t", operation: .addColumn(Column<Int>(name: "b"))))
+      }
     }
-  }
+  #endif
 
-  @Test("A name with NUL stops, since SQLite would read the SQL only up to it")
-  func testNameWithNUL() async {
-    let column = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
-      _ = try? SQLRenderer().renderCreateTable(
-        TableSchema(name: "t", columns: [Column<Int>(name: "a\0b")]))
-    }
-    expectStopMessage(column, "a name can't contain NUL")
+  #if os(macOS) || os(Linux) || os(Windows)
+    @Test("A name with NUL stops, since SQLite would read the SQL only up to it")
+    func testNameWithNUL() async {
+      let column = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
+        _ = try? SQLRenderer().renderCreateTable(
+          TableSchema(name: "t", columns: [Column<Int>(name: "a\0b")]))
+      }
+      expectStopMessage(column, "a name can't contain NUL")
 
-    let table = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
-      _ = SQLRenderer().renderDropTable(name: "t\0")
-    }
-    expectStopMessage(table, "a name can't contain NUL")
+      let table = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
+        _ = SQLRenderer().renderDropTable(name: "t\0")
+      }
+      expectStopMessage(table, "a name can't contain NUL")
 
-    let alias = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
-      let a = Column<Int>(name: "a", table: "x\0")
-      _ = try? SQLRenderer().renderInline(
-        TableSchema(name: "t", columns: [Column<Int>(name: "a")]).select([a]))
+      let alias = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
+        let a = Column<Int>(name: "a", table: "x\0")
+        _ = try? SQLRenderer().renderInline(
+          TableSchema(name: "t", columns: [Column<Int>(name: "a")]).select([a]))
+      }
+      expectStopMessage(alias, "a name can't contain NUL")
     }
-    expectStopMessage(alias, "a name can't contain NUL")
-  }
+  #endif
 
   @Test("UPDATE without assignments throws")
   func testRenderUpdateWithoutAssignments() throws {
@@ -129,12 +145,14 @@ struct RendererPreconditionTests {
   }
 }
 
-/// Checks that a process stopped by an exit test printed `fragment`, so a test can't pass because
-/// a different precondition fired.
-func expectStopMessage(
-  _ result: ExitTest.Result?, _ fragment: String,
-  sourceLocation: SourceLocation = #_sourceLocation
-) {
-  let output = String(decoding: result?.standardErrorContent ?? [], as: UTF8.self)
-  #expect(output.contains(fragment), "stderr: \(output)", sourceLocation: sourceLocation)
-}
+#if os(macOS) || os(Linux) || os(Windows)
+  /// Checks that a process stopped by an exit test printed `fragment`, so a test can't pass because
+  /// a different precondition fired.
+  func expectStopMessage(
+    _ result: ExitTest.Result?, _ fragment: String,
+    sourceLocation: SourceLocation = #_sourceLocation
+  ) {
+    let output = String(decoding: result?.standardErrorContent ?? [], as: UTF8.self)
+    #expect(output.contains(fragment), "stderr: \(output)", sourceLocation: sourceLocation)
+  }
+#endif

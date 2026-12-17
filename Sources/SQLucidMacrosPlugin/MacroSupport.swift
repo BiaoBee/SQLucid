@@ -156,10 +156,21 @@ func validateDefaultExpression(
     try validateFixedDate(expression, at: sourceNode)
   default:
     // The macro can't see through a type alias, but it can see a default that makes a `Date`.
-    if expression.range(of: #"^(Foundation\.)?Date\b"#, options: .regularExpression) != nil {
+    if startsWithDate(expression) {
       try validateFixedDate(expression, at: sourceNode)
     }
   }
+}
+
+/// Whether the expression starts with `Date` or `Foundation.Date`, such as `Date.now`. Read from
+/// its tokens, since a regular expression's `\b` doesn't match there on every platform.
+private func startsWithDate(_ expression: String) -> Bool {
+  var parser = Parser(expression)
+  let tokens = ExprSyntax.parse(from: &parser).tokens(viewMode: .sourceAccurate).map(\.text)
+  let name =
+    tokens.first == "Foundation" && tokens.dropFirst().first == "."
+    ? tokens.dropFirst(2) : tokens[...]
+  return name.first == "Date" && name.dropFirst().first.map { $0 == "." || $0 == "(" } ?? true
 }
 
 /// A default is evaluated once, when the schema is made, and is written into `CREATE TABLE`. So
