@@ -2,7 +2,7 @@
 
 Every release before 1.0 can change the API. Each change that breaks code is listed under **Breaking**.
 
-## 0.1.0 (unreleased)
+## 0.1.0 (December 18, 2026)
 
 The first release.
 
