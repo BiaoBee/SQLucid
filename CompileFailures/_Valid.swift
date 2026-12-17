@@ -28,6 +28,18 @@ struct Accents {
   #endif
 }
 
+// Every form of integer and floating-point literal Swift takes, and Int64's extremes.
+@Schema
+struct Literals {
+  @Column(default: 1_000) let a: Int
+  @Column(default: 0xFF) let b: Int64
+  @Column(default: -9_223_372_036_854_775_808) let c: Int64
+  @Column(default: +9_223_372_036_854_775_807) let d: Int64?
+  @Column(default: 1_000.5) let e: Double
+  @Column(default: -1e-3) let f: Double
+  @Column(.primaryKey, .autoIncrement) let id: Int64
+}
+
 @Schema
 struct Reply {
   @Column(.primaryKey, .autoIncrement) let id: Int

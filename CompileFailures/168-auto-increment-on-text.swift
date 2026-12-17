@@ -1,5 +1,5 @@
 // AUTOINCREMENT is only for integers.
-// expected-error: requires the types 'String' and 'Int' be equivalent
+// expected-error: requires that 'String' conform to 'SQLInteger'
 
 import SQLucid
 

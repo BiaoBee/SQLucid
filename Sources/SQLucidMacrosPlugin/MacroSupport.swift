@@ -144,9 +144,9 @@ func validateDefaultExpression(
     guard expression == "true" || expression == "false" else {
       throw macroError("default for Bool must be true or false", at: sourceNode)
     }
-  case "Int":
+  case "Int", "Int64":
     guard isIntegerLiteral(expression) else {
-      throw macroError("default for Int must be an integer literal", at: sourceNode)
+      throw macroError("default for \(normalizedType) must be an integer literal", at: sourceNode)
     }
   case "Double":
     guard isDoubleLiteral(expression) else {
@@ -212,14 +212,28 @@ func normalizedTypeName(_ typeName: String) -> String {
     .trimmingCharacters(in: .whitespacesAndNewlines)
 }
 
+/// True for an integer literal in any form Swift takes, such as `-1`, `1_000` or `0xFF`.
 func isIntegerLiteral(_ expression: String) -> Bool {
-  let pattern = #"^[+-]?\d+$"#
-  return expression.range(of: pattern, options: .regularExpression) != nil
+  signedLiteral(expression)?.is(IntegerLiteralExprSyntax.self) == true
 }
 
+/// True for an integer or floating-point literal, such as `1`, `-2.5`, `1e-3` or `1_000.5`.
 func isDoubleLiteral(_ expression: String) -> Bool {
-  let integerPattern = #"^[+-]?\d+(\.\d+)?([eE][+-]?\d+)?$"#
-  return expression.range(of: integerPattern, options: .regularExpression) != nil
+  guard let literal = signedLiteral(expression) else { return false }
+  return literal.is(IntegerLiteralExprSyntax.self) || literal.is(FloatLiteralExprSyntax.self)
+}
+
+/// The expression without a leading `+` or `-`, if that is all there is to it.
+private func signedLiteral(_ expression: String) -> ExprSyntax? {
+  var parser = Parser(expression)
+  var value = ExprSyntax.parse(from: &parser)
+  guard !value.hasError, value.trimmedDescription == expression else { return nil }
+  if let signed = value.as(PrefixOperatorExprSyntax.self),
+    ["+", "-"].contains(signed.operator.text)
+  {
+    value = signed.expression
+  }
+  return value
 }
 
 func boolLiteralValue(_ expression: ExprSyntax) -> Bool? {

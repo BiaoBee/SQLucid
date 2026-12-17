@@ -81,9 +81,19 @@ public protocol SQLNumeric: SQLRepresentable & Sendable {}
 /// A text type, or its optional. The text functions such as `lower` and `like` are defined on it.
 public protocol SQLText: SQLRepresentable & Sendable {}
 
+/// An integer type: `Int` or `Int64`, without its optional. `%` and `asDouble()` take one.
+public protocol SQLInteger: SQLNumeric {}
+
 extension Int: SQLRepresentable {
   public static let sqlType: SQLType = .integer
-  public static func sqlValue(_ value: Int) -> SQLValue { .integer(value) }
+  public static func sqlValue(_ value: Int) -> SQLValue { .integer(Int64(value)) }
+}
+
+/// For values that need 64 bits on every platform, such as large ids and millisecond timestamps:
+/// `Int` is 32 bits on watchOS's arm64_32.
+extension Int64: SQLRepresentable {
+  public static let sqlType: SQLType = .integer
+  public static func sqlValue(_ value: Int64) -> SQLValue { .integer(value) }
 }
 
 extension Double: SQLRepresentable {
@@ -112,6 +122,9 @@ extension Data: SQLRepresentable {
 }
 
 extension Int: SQLNumeric {}
+extension Int64: SQLNumeric {}
+extension Int: SQLInteger {}
+extension Int64: SQLInteger {}
 extension Double: SQLNumeric {}
 extension Optional: SQLNumeric where Wrapped: SQLNumeric {}
 

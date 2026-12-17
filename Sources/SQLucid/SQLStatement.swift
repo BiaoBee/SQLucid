@@ -12,7 +12,7 @@ public struct SQLStatement: Sendable, Equatable {
   /// A value as SQLite stores it. `Bool` is already `0` or `1`, and `Date` is already ISO 8601
   /// text, as an inline literal writes them, so binding needs no choices of its own.
   public enum Argument: Sendable, Equatable {
-    case integer(Int)
+    case integer(Int64)
     case real(Double)
     case text(String)
     case blob(Data)
@@ -30,6 +30,11 @@ public struct SQLStatement: Sendable, Equatable {
 }
 
 extension SQLStatement.Argument {
+  /// An `Int` as an integer.
+  public static func integer(_ value: Int) -> SQLStatement.Argument {
+    .integer(Int64(value))
+  }
+
   /// Throws `SQLRenderError.notANumber` on NaN, which SQLite binds as `NULL`, and
   /// `SQLRenderError.dateOutOfRange` on a date that `timestampText` can't write.
   init(_ value: SQLValue) throws {

@@ -1775,6 +1775,27 @@ private let invalidCases: [InvalidMacroCase] = [
     column: 5
   ),
   schemaError(
+    "wrong default for Int64",
+    member: #"@Column(default: "x") let v: Int64"#,
+    expandedMember: "let v: Int64",
+    message: "default for Int64 must be an integer literal",
+    column: 5
+  ),
+  schemaError(
+    "default for Int that isn't a single literal",
+    member: "@Column(default: 1 + 2) let v: Int",
+    expandedMember: "let v: Int",
+    message: "default for Int must be an integer literal",
+    column: 5
+  ),
+  schemaError(
+    "default for Double that isn't a single literal",
+    member: "@Column(default: -(1.5)) let v: Double",
+    expandedMember: "let v: Double",
+    message: "default for Double must be a numeric literal",
+    column: 5
+  ),
+  schemaError(
     "wrong default for Double",
     member: #"@Column(default: "x") let v: Double"#,
     expandedMember: "let v: Double",

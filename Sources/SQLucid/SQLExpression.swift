@@ -183,7 +183,7 @@ public func >= <L: SQLOperand, R: SQLOperand>(
 // MARK: - Arithmetic
 //
 // Both sides have the same numeric type, as in Swift, and the result is optional when either side
-// is. `asDouble()` converts an `Int` operand to mix it with a `Double` one.
+// is. `asDouble()` converts an `Int` or `Int64` operand to mix it with a `Double` one.
 //
 // SQLite returns `NULL` when a divisor is 0. Dividing by a column or expression is therefore always
 // optional. Dividing by a value isn't: rendering throws when the value is 0.
@@ -318,16 +318,16 @@ where L.Value: SQLNumeric, L.Value.SQLNonOptional == R.Value.SQLNonOptional {
 /// The remainder of dividing integers, with the sign of the left side, as in Swift. Rendering throws
 /// `SQLRenderError.divisionByZero` when the value is 0.
 public func % <L: SQLOperand>(
-  lhs: L, rhs: Int
-) -> SQLExpression<L.Value> where L.Value.SQLNonOptional == Int {
+  lhs: L, rhs: L.Value.SQLNonOptional
+) -> SQLExpression<L.Value> where L.Value.SQLNonOptional: SQLInteger {
   arithmetic(lhs.node, .remainder, literal(rhs))
 }
 
 /// The remainder of dividing integers, with the sign of the left side, as in Swift. `NULL` when
 /// the divisor is 0.
 public func % <R: SQLOperand>(
-  lhs: Int, rhs: R
-) -> SQLExpression<Int?> where R.Value.SQLNonOptional == Int {
+  lhs: R.Value.SQLNonOptional, rhs: R
+) -> SQLExpression<R.Value.SQLNonOptional?> where R.Value.SQLNonOptional: SQLInteger {
   arithmetic(literal(lhs), .remainder, rhs.node)
 }
 
@@ -335,11 +335,23 @@ public func % <R: SQLOperand>(
 /// the divisor is 0.
 public func % <L: SQLOperand, R: SQLOperand>(
   lhs: L, rhs: R
-) -> SQLExpression<Int?> where L.Value.SQLNonOptional == Int, R.Value.SQLNonOptional == Int {
+) -> SQLExpression<L.Value.SQLNonOptional?>
+where L.Value.SQLNonOptional: SQLInteger, L.Value.SQLNonOptional == R.Value.SQLNonOptional {
   arithmetic(lhs.node, .remainder, rhs.node)
 }
 
-extension SQLOperand where Value == Int {
+/// Without this, `%` on a `Double` reports that it can't be converted to `Int`.
+@available(
+  *, unavailable,
+  message: "the remainder is for Int and Int64: SQLite would drop a Double's fraction first"
+)
+public func % <L: SQLOperand>(
+  lhs: L, rhs: L.Value.SQLNonOptional
+) -> SQLExpression<L.Value> where L.Value: SQLNumeric {
+  fatalError()
+}
+
+extension SQLOperand where Value: SQLInteger {
   /// The integer as a `Double`, `CAST(… AS REAL)`, to calculate with `Double` operands or to divide
   /// without dropping the remainder.
   public func asDouble() -> SQLExpression<Double> {
@@ -348,6 +360,14 @@ extension SQLOperand where Value == Int {
 }
 
 extension SQLOperand where Value == Int? {
+  /// The integer as a `Double`, `CAST(… AS REAL)`, to calculate with `Double` operands or to divide
+  /// without dropping the remainder.
+  public func asDouble() -> SQLExpression<Double?> {
+    SQLExpression(.castToReal(node))
+  }
+}
+
+extension SQLOperand where Value == Int64? {
   /// The integer as a `Double`, `CAST(… AS REAL)`, to calculate with `Double` operands or to divide
   /// without dropping the remainder.
   public func asDouble() -> SQLExpression<Double?> {

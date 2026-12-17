@@ -25,7 +25,7 @@ Example:
 
 ## Custom types
 
-A column can be `Int`, `Double`, `String`, `Bool`, `Date`, `Data`, or a type of your own that conforms to `SQLRepresentable` by naming how it is stored:
+A column can be `Int`, `Int64`, `Double`, `String`, `Bool`, `Date`, `Data`, or a type of your own that conforms to `SQLRepresentable` by naming how it is stored. `Int` is 32 bits on Apple Watch models with `arm64_32`, so use `Int64` for values that may not fit, such as large ids or times in milliseconds:
 
 ```swift
 enum Role: String, SQLRepresentable, Sendable {
@@ -53,14 +53,14 @@ For the current time, set the column in each insert, such as `.createdAt(Date())
 
 ## Ids that are never reused
 
-SQLite generates the id when you insert a row without one, as long as the primary key is a single `Int`. It can give a new row the id of a deleted one. If an id must never be used twice, such as an invoice number, add `.autoIncrement`:
+SQLite generates the id when you insert a row without one, as long as the primary key is a single `Int` or `Int64`. It can give a new row the id of a deleted one. If an id must never be used twice, such as an invoice number, add `.autoIncrement`:
 
 ```swift
 @Column(.primaryKey, .autoIncrement) let id: Int
 // "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT
 ```
 
-It makes inserts slightly slower, so leave it out otherwise. It needs an `Int` that is the table's only primary key, which is checked at compile time.
+It makes inserts slightly slower, so leave it out otherwise. It needs an `Int` or `Int64` that is the table's only primary key, which is checked at compile time.
 
 ## Composite primary keys
 

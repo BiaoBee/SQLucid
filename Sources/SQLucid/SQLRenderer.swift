@@ -343,12 +343,12 @@ public struct SQLRenderer: Sendable {
     guard limit.count >= 0 else {
       throw SQLRenderError.negativeRowCount(clause: "LIMIT", count: limit.count)
     }
-    let count = try sql(for: .integer(limit.count), values)
+    let count = try sql(for: .integer(Int64(limit.count)), values)
     guard let offset = limit.offset else { return " LIMIT \(count)" }
     guard offset >= 0 else {
       throw SQLRenderError.negativeRowCount(clause: "OFFSET", count: offset)
     }
-    return try " LIMIT \(count) OFFSET \(sql(for: .integer(offset), values))"
+    return try " LIMIT \(count) OFFSET \(sql(for: .integer(Int64(offset)), values))"
   }
 
   /// The `column = value` list of `SET` or `DO UPDATE SET`.

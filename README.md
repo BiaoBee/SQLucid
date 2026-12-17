@@ -160,7 +160,7 @@ User.update(where: User.id == 1) { old in
 - Dividing by a value, as in `old.score / parts`, makes `render` throw `SQLRenderError.divisionByZero` when the value is 0
 - Dividing by a column or expression is always optional, because SQLite returns `NULL` for each row where it is 0. To store the result in a `NOT NULL` column, give it a fallback: `(old.total / old.count).coalesce(with: 0)`. `%` follows the same rules as `/`
 - `Int / Int` drops the remainder, as in Swift. `User.age.asDouble() / 2` keeps it
-- `Int` and `Double` don't mix, as in Swift. Convert the `Int` side with `asDouble()`, which renders `CAST(… AS REAL)`: `price * quantity.asDouble()`
+- `Int`, `Int64` and `Double` don't mix, as in Swift. Convert an integer side with `asDouble()`, which renders `CAST(… AS REAL)`: `price * quantity.asDouble()`
 - An integer result too large for 64 bits becomes a `REAL` in SQLite, without an error, even in an `INTEGER` column
 
 Keep each expression short. A type mistake in one with five or more terms can make the compiler give up instead of reporting it.

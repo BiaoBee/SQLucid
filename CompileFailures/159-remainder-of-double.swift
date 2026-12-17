@@ -1,5 +1,5 @@
 // The remainder is for integers: SQLite would drop the fraction first.
-// expected-error: operator function '%' requires
+// expected-error: the remainder is for Int and Int64
 
 import SQLucid
 

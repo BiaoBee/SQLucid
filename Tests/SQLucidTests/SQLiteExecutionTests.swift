@@ -1778,5 +1778,55 @@
       #expect(try database.step(prepared, binding: first.arguments, sql: first.sql) == [["1"]])
       #expect(try database.step(prepared, binding: second.arguments, sql: second.sql) == [["2"]])
     }
+
+    // `Int` is 32-bit on watchOS's arm64_32, so 64-bit values need `Int64`.
+    @Schema(name: "events")
+    struct Event {
+      @Column(.primaryKey, .autoIncrement) let id: Int64
+      @Column(default: 9_223_372_036_854_775_807) let big: Int64
+      @Column let at: Int64?
+      @Column let n: Int
+    }
+
+    @Test("Int64 columns keep Int64.min and .max, bound and inline")
+    func testInt64RoundTrip() throws {
+      let database = try SQLiteDatabase()
+      try database.run(renderer.renderCreateTable(Event.schema))
+      try database.run(renderer.render(Event.insert { .id(.min).big(.min).at(.max).n(1) }))
+      try database.run(renderer.renderInline(Event.insert { .id(.max).at(.min).n(2) }))
+
+      let min = String(Int64.min)
+      let max = String(Int64.max)
+      #expect(
+        try database.run("SELECT id, big, at, typeof(at) FROM events ORDER BY n")
+          == [[min, min, max, "integer"], [max, max, min, "integer"]])
+      #expect(
+        try database.run(
+          renderer.render(Event.schema.select([Event.n]).where(Event.at == Int64.max))) == [["1"]])
+      #expect(
+        try database.run(
+          renderer.renderInline(Event.schema.select([Event.n]).where(Event.id == Int64.min)))
+          == [["1"]])
+    }
+
+    @Test("An Int64 primary key generates ids, and Int64 calculates and compares with Int")
+    func testInt64Expressions() throws {
+      let database = try SQLiteDatabase()
+      try database.run(renderer.renderCreateTable(Event.schema))
+      try database.run(renderer.render(Event.insert { .at(5_000_000_007).n(1) }))
+      #expect(try database.run("SELECT id FROM events") == [["1"]])
+
+      func value(_ expression: some SQLOperand) throws -> String? {
+        try database.run(renderer.render(Event.schema.select([expression])))[0][0]
+      }
+      #expect(try value(Event.at % 1_000_000_000) == "7")
+      #expect(try value(Event.at.asDouble() / 2) == "2500000003.5")
+      #expect(try value(Event.id.asDouble()) == "1.0")
+      #expect(try value(Event.id % Event.id) == "0")
+      #expect(try value(Event.big - Event.id) == "9223372036854775806")
+      #expect(
+        try database.run(
+          renderer.render(Event.schema.select([Event.n]).where(Event.id == Event.n))) == [["1"]])
+    }
   }
 #endif

@@ -9,13 +9,22 @@ import Foundation
 
 /// A value as SQL stores it. A custom `SQLRepresentable` type converts itself to one.
 public enum SQLValue: Sendable, Equatable {
-  case integer(Int)
+  /// 64 bits on every platform, as SQLite stores integers, although `Int` is 32 bits on watchOS's
+  /// arm64_32.
+  case integer(Int64)
   case double(Double)
   case text(String)
   case boolean(Bool)
   case timestamp(Date)
   case blob(Data)
   case null
+}
+
+extension SQLValue {
+  /// An `Int` as an integer, so a custom type stored as an `Int` needn't convert it.
+  public static func integer(_ value: Int) -> SQLValue {
+    .integer(Int64(value))
+  }
 }
 
 struct ColumnReference: Sendable, Equatable {

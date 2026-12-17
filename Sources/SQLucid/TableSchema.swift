@@ -83,7 +83,7 @@ public struct Column<T: SQLRepresentable & Sendable>: ColumnRepresentable, SQLOp
   }
 }
 
-extension Column where T == Int {
+extension Column where T: SQLInteger {
   /// Never gives a new row the id of a deleted one. The column must be the table's only primary key.
   public func autoIncrement() -> Column {
     var column = self
