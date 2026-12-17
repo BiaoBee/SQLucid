@@ -19,7 +19,8 @@ let package = Package(
     )
   ],
   dependencies: [
-    .package(url: "https://github.com/swiftlang/swift-syntax.git", from: "602.0.0-latest")
+    // The versions tested. Raise the upper bound once the next major passes the tests.
+    .package(url: "https://github.com/swiftlang/swift-syntax.git", "602.0.0"..<"605.0.0")
   ],
   targets: [
     .macro(
