@@ -152,7 +152,11 @@ struct RendererPreconditionTests {
     _ result: ExitTest.Result?, _ fragment: String,
     sourceLocation: SourceLocation = #_sourceLocation
   ) {
-    let output = String(decoding: result?.standardErrorContent ?? [], as: UTF8.self)
-    #expect(output.contains(fragment), "stderr: \(output)", sourceLocation: sourceLocation)
+    #expect(result != nil, "the process didn't stop", sourceLocation: sourceLocation)
+    // A release build leaves out a precondition's message, so only a debug build can check it.
+    #if DEBUG
+      let output = String(decoding: result?.standardErrorContent ?? [], as: UTF8.self)
+      #expect(output.contains(fragment), "stderr: \(output)", sourceLocation: sourceLocation)
+    #endif
   }
 #endif
