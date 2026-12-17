@@ -1828,5 +1828,30 @@
         try database.run(
           renderer.render(Event.schema.select([Event.n]).where(Event.id == Event.n))) == [["1"]])
     }
+
+    @Schema(name: "messages")
+    struct Message {
+      @Column(.primaryKey) let id: Int
+      @Column(default: "a\0b") let body: String
+    }
+
+    @Test("Inline text with NUL keeps it, as a value and as a default")
+    func testInlineTextWithNUL() throws {
+      let database = try SQLiteDatabase()
+      let create = try renderer.renderCreateTable(Message.schema)
+      #expect(create.contains(#"DEFAULT (CAST(X'610062' AS TEXT))"#))
+      try database.run(create)
+      let insert = try renderer.renderInline(Message.insert { .id(1).body("it's\0\0") })
+      #expect(insert.contains(#"(CAST(X'697427730000' AS TEXT))"#))
+      try database.run(insert)
+      try database.run(renderer.renderInline(Message.insert { .id(2) }))
+      #expect(
+        try database.run("SELECT hex(body), typeof(body) FROM messages ORDER BY id")
+          == [["697427730000", "text"], ["610062", "text"]])
+      #expect(
+        try database.run(
+          renderer.renderInline(Message.schema.select([Message.id]).where(Message.body == "a\0b")))
+          == [["2"]])
+    }
   }
 #endif

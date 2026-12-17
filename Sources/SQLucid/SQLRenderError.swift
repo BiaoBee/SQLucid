@@ -96,7 +96,7 @@ func validate(_ assignments: [ColumnAssignment], of table: TableSchema, in claus
     }
     try assignment.value.forEachNode { node in
       guard case .qualifiedColumn(let reference) = node.kind,
-        let other = reference.table, other.lowercased() != table.name.lowercased()
+        let other = reference.table, !other.isSameSQLName(as: table.name)
       else { return }
       throw SQLRenderError.readsAnotherTable(
         clause: clause, table: table.name, column: assignment.column,

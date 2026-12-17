@@ -156,7 +156,7 @@ extension TableSchema {
     for column in columns {
       if let other = column.table {
         precondition(
-          other.lowercased() == self.name.lowercased(),
+          other.isSameSQLName(as: self.name),
           "CREATE INDEX on '\(self.name)' names '\(other).\(column.name)', a column of another table or alias"
         )
       }

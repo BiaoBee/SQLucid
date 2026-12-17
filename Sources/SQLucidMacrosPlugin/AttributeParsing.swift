@@ -22,6 +22,7 @@ func parseOptions(from node: AttributeSyntax) throws -> SchemaOptions {
       guard let value = stringLiteralValue(argument.expression) else {
         throw macroError("@Schema name must be a string literal", at: Syntax(argument.expression))
       }
+      try checkNoNUL(value, at: Syntax(argument.expression))
       options.name = value
     case "primaryKey":
       guard let array = argument.expression.as(ArrayExprSyntax.self) else {
@@ -54,6 +55,14 @@ func parseOptions(from node: AttributeSyntax) throws -> SchemaOptions {
   }
 
   return options
+}
+
+/// SQLite reads SQL as a C string, up to the first NUL, so a name can't contain one.
+private func checkNoNUL(_ name: String, at node: Syntax) throws {
+  if name.unicodeScalars.contains("\0") {
+    throw macroError(
+      "a name can't contain NUL, since SQLite would read the SQL only up to it", at: node)
+  }
 }
 
 /// Names `@Schema` generates: `schema` and `as(_:)` on the struct, `sqlAlias` on `Aliased`,
@@ -287,6 +296,7 @@ func attributeFlags(from attributes: [AttributeSyntax]) throws -> AttributeFlags
             at: Syntax(argument.expression)
           )
         }
+        try checkNoNUL(name, at: Syntax(argument.expression))
         flags.explicitName = name
       case "default":
         flags.defaultExpression = argument.expression.trimmedDescription

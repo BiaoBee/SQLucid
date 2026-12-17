@@ -464,6 +464,12 @@ public struct SQLRenderer: Sendable {
   // Escaping here and in `renderLiteral` needs `.literal`. Without it, matching is by `Character`,
   // and a quote followed by a combining mark is one `Character`, so it would end the quotes.
   private func renderIdentifier(_ identifier: String) -> String {
+    // SQLite reads SQL as a C string, up to the first NUL. Names come from code, not values, so a
+    // NUL is a mistake in it: `@Schema` reports one in the names it is given.
+    precondition(
+      !identifier.unicodeScalars.contains("\0"),
+      "a name can't contain NUL, since SQLite would read the SQL only up to it: \(identifier.debugDescription)"
+    )
     let escaped = identifier.replacingOccurrences(of: "\"", with: "\"\"", options: .literal)
     return "\"\(escaped)\""
   }
@@ -547,6 +553,11 @@ public struct SQLRenderer: Sendable {
       }
       return String(value)
     case .text(let value):
+      // SQLite would read the SQL only up to a NUL, so text with one is written as its UTF-8 bytes.
+      if value.unicodeScalars.contains("\0") {
+        let hex = value.utf8.map { String(format: "%02X", $0) }.joined()
+        return "(CAST(X'\(hex)' AS TEXT))"
+      }
       return "'\(value.replacingOccurrences(of: "'", with: "''", options: .literal))'"
     case .boolean(let value):
       return value ? "TRUE" : "FALSE"
@@ -558,5 +569,18 @@ public struct SQLRenderer: Sendable {
     case .null:
       return "NULL"
     }
+  }
+}
+
+extension String {
+  /// Whether SQLite reads the two as one name. It folds only ASCII letters, so `t` and `T` are one
+  /// name, and `é` and `É` are two.
+  func isSameSQLName(as other: String) -> Bool {
+    func folded(_ name: String) -> [Unicode.Scalar] {
+      name.unicodeScalars.map { scalar in
+        ("A"..."Z").contains(scalar) ? Unicode.Scalar(scalar.value + 32)! : scalar
+      }
+    }
+    return folded(self) == folded(other)
   }
 }

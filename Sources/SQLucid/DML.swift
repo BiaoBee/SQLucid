@@ -105,7 +105,7 @@ public struct InsertStatement<Table>: Sendable {
     for column in columns {
       if let other = column.table {
         precondition(
-          other.lowercased() == table.name.lowercased(),
+          other.isSameSQLName(as: table.name),
           "ON CONFLICT on '\(table.name)' names '\(other).\(column.name)', a column of another table or alias"
         )
       }
@@ -218,7 +218,7 @@ func checkAssignments(
   for assignment in assignments {
     if let other = assignment.table {
       precondition(
-        other.lowercased() == table.name.lowercased(),
+        other.isSameSQLName(as: table.name),
         "\(clause) on '\(table.name)' sets '\(other).\(assignment.column)', a column of another table or alias"
       )
     }
@@ -229,7 +229,7 @@ func checkAssignments(
         "\(clause) sets '\(assignment.column)' from 'excluded.\(reference.name)': excluded is only readable in onConflictUpdate"
       )
       precondition(
-        reference.table?.lowercased() ?? table.name.lowercased() == table.name.lowercased(),
+        (reference.table ?? table.name).isSameSQLName(as: table.name),
         "\(clause) on '\(table.name)' sets '\(assignment.column)' from the excluded '\(reference.table ?? "").\(reference.name)': excluded is the row inserted into '\(table.name)'"
       )
     }

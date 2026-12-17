@@ -8,6 +8,8 @@ The project models SQL as Swift types instead of raw strings, with a macro-drive
 
 This repository is a work in progress and is not ready to be used yet. It can already build schemas, queries, and SQLite DDL and DML statements, but the API, DSL, schema model, and renderer are still evolving.
 
+Before 1.0, any release can change the API. That includes a new case in `SQLValue`, `SQLStatement.Argument` or `SQLRenderError`, so give a `switch` over one of them a `default`.
+
 ## Goals
 
 - Remove raw SQL strings from application code
@@ -400,7 +402,7 @@ SELECT "employees"."name", "m"."name" FROM "employees" LEFT JOIN "employees" AS 
 
 Nothing checks at compile time that a column's table is part of the query. Forgetting a join fails when SQLite prepares the statement, with `no such column: posts.title`.
 
-A table written by hand, without `@Schema`, is queried by conforming a type to `SQLTable` and giving its columns `table:`, such as `Column<Int>(name: "id", table: "users")`. Columns without `table:` render unqualified. Writing to it also needs `SQLWritableTable`: an `InsertValues` and an `UpdateValues` type with a method per column, a `Columns` type with a static member per column, and an `Aliased` type with `as(_:)`, as `@Schema` generates. A hand-written `TableSchema` also has `index(name:columns:)`, which takes its column values, such as `users.index(name: "users_email", columns: email)`.
+A table written by hand, without `@Schema`, is queried by conforming a type to `SQLTable` and giving its columns `table:`, such as `Column<Int>(name: "id", table: "users")`. Columns without `table:` render unqualified. Apple's SQLite reads an unknown name in double quotes as text, so a misspelt unqualified column returns its own name in every row instead of failing. Turning off `SQLITE_DBCONFIG_DQS_DML` with `sqlite3_db_config` when you open a connection makes SQLite reject it. Swift doesn't import that function, since it's variadic, so call it from a small C function. Writing to it also needs `SQLWritableTable`: an `InsertValues` and an `UpdateValues` type with a method per column, a `Columns` type with a static member per column, and an `Aliased` type with `as(_:)`, as `@Schema` generates. A hand-written `TableSchema` also has `index(name:columns:)`, which takes its column values, such as `users.index(name: "users_email", columns: email)`.
 
 ## DDL
 
@@ -545,6 +547,8 @@ A `Double` that is infinite is bound as infinity. `renderInline`, which has no w
 
 A `Date` must be in years 1 to 9999, which `Date.distantPast` and `Date.distantFuture` are. Outside them the text it's stored as wouldn't sort, so rendering throws `SQLRenderError.dateOutOfRange`, as it does for a NaN or infinite date. One cause is a timestamp in milliseconds passed as seconds: divide it by 1000.
 
+A `Date` before 15 October 1582 is written in the Julian calendar, as Foundation writes it, and SQLite's date functions read text as Gregorian. Such dates still read back and sort correctly, but `julianday()` and other date functions are up to 10 days off for them: 2 days for `Date.distantPast`.
+
 Some mistakes depend on values, so the types can't catch them. Rendering an insert, update or upsert throws `SQLRenderError` on these, and the caller decides what to do:
 
 - a block with every line skipped by its `if`s
@@ -613,7 +617,7 @@ Queries, inserts, updates and deletes render as an `SQLStatement`. Prepare its `
 
 SQLite allows at most 32,766 values in one statement by default, so `render` throws `SQLRenderError.tooManyParameters` on more, such as a multi-row insert of thousands of rows. `SQLRenderer(maximumParameterCount:)` sets another limit. DDL takes no placeholders in SQLite, so `renderCreateTable` and `render` of a `DDLStatement` return a `String`, with defaults written in.
 
-Rendering throws `SQLRenderError` when a statement's values make it invalid, such as NaN, a date out of range, division by 0, a negative `LIMIT` or a block whose lines were all skipped: see [Update](#update). `renderDropTable`, `renderDropIndex`, `renderCreateIndex` and `render` of an `insertDefaultValues()` statement can't fail, so they don't throw. A statement only the internal API or a hand-written schema can get wrong, such as a `CREATE TABLE` with no columns, still stops the app.
+Rendering throws `SQLRenderError` when a statement's values make it invalid, such as NaN, a date out of range, division by 0, a negative `LIMIT` or a block whose lines were all skipped: see [Update](#update). `renderDropTable`, `renderDropIndex`, `renderCreateIndex` and `render` of an `insertDefaultValues()` statement can't fail, so they don't throw. A statement only the internal API or a hand-written schema can get wrong, such as a `CREATE TABLE` with no columns or a name with a NUL character, still stops the app. `@Schema` reports a NUL in the names it is given. `renderInline` writes text with a NUL as `CAST(X'…' AS TEXT)`, since SQLite would read the SQL only up to it.
 
 The current renderer is SQLite-focused:
 

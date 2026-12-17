@@ -175,6 +175,35 @@ struct WritePreconditionTests {
         == "UPDATE on 't' sets 'name' from 'u.name', a column of another table or alias")
   }
 
+  @Test("Table names fold only ASCII, as SQLite does: t and T are one table, é and É two")
+  func testTableNamesFoldOnlyASCII() throws {
+    let lower = Column<String>(name: "name", table: "t")
+    let upper = Column<String>(name: "name", table: "T")
+    _ = try SQLRenderer().renderInline(
+      TableSchema(name: "t", columns: [lower]).update { lower.set(upper.upper()) })
+
+    let accented = Column<String>(name: "name", table: "é")
+    let capital = Column<String>(name: "name", table: "É")
+    #expect(
+      throws: SQLRenderError.readsAnotherTable(
+        clause: "UPDATE", table: "é", column: "name", reference: "É.name")
+    ) {
+      try SQLRenderer().renderInline(
+        TableSchema(name: "é", columns: [accented]).update { accented.set(capital.upper()) })
+    }
+  }
+
+  @Test("An index on é naming a column of É stops")
+  func testIndexOnAnotherTableByCase() async {
+    let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
+      let accented = Column<Int>(name: "a", table: "é")
+      let capital = Column<Int>(name: "a", table: "É")
+      _ = TableSchema(name: "é", columns: [accented]).index(
+        name: "i", columns: [capital], isUnique: false, ifNotExists: false)
+    }
+    expectStopMessage(result, "CREATE INDEX on 'é' names 'É.a'")
+  }
+
   @Test("excluded outside an upsert stops")
   func testExcludedInUpdate() async {
     let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {

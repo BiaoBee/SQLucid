@@ -1315,6 +1315,22 @@ private let invalidCases: [InvalidMacroCase] = [
 
   // @Column arguments
   schemaError(
+    "table name with NUL",
+    schema: #"@Schema(name: "a\0b")"#,
+    member: "@Column let v: Int",
+    expandedMember: "let v: Int",
+    message: "a name can't contain NUL, since SQLite would read the SQL only up to it",
+    line: 1,
+    column: 15
+  ),
+  schemaError(
+    "column name with NUL",
+    member: #"@Column(name: "a\u{0}b") let v: Int"#,
+    expandedMember: "let v: Int",
+    message: "a name can't contain NUL, since SQLite would read the SQL only up to it",
+    column: 19
+  ),
+  schemaError(
     "non-literal column name",
     member: "@Column(name: columnName) let v: Int",
     expandedMember: "let v: Int",

@@ -99,6 +99,27 @@ struct RendererPreconditionTests {
     }
   }
 
+  @Test("A name with NUL stops, since SQLite would read the SQL only up to it")
+  func testNameWithNUL() async {
+    let column = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
+      _ = try? SQLRenderer().renderCreateTable(
+        TableSchema(name: "t", columns: [Column<Int>(name: "a\0b")]))
+    }
+    expectStopMessage(column, "a name can't contain NUL")
+
+    let table = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
+      _ = SQLRenderer().renderDropTable(name: "t\0")
+    }
+    expectStopMessage(table, "a name can't contain NUL")
+
+    let alias = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
+      let a = Column<Int>(name: "a", table: "x\0")
+      _ = try? SQLRenderer().renderInline(
+        TableSchema(name: "t", columns: [Column<Int>(name: "a")]).select([a]))
+    }
+    expectStopMessage(alias, "a name can't contain NUL")
+  }
+
   @Test("UPDATE without assignments throws")
   func testRenderUpdateWithoutAssignments() throws {
     let schema = TableSchema(name: "t", columns: [Column<Int>(name: "a")])
