@@ -30,7 +30,8 @@ public struct SQLStatement: Sendable, Equatable {
 }
 
 extension SQLStatement.Argument {
-  /// Throws `SQLRenderError.notANumber` on NaN, which SQLite binds as `NULL`.
+  /// Throws `SQLRenderError.notANumber` on NaN, which SQLite binds as `NULL`, and
+  /// `SQLRenderError.dateOutOfRange` on a date that `timestampText` can't write.
   init(_ value: SQLValue) throws {
     switch value {
     case .integer(let value):
@@ -43,7 +44,7 @@ extension SQLStatement.Argument {
     case .boolean(let value):
       self = .integer(value ? 1 : 0)
     case .timestamp(let value):
-      self = .text(timestampText(value))
+      self = try .text(timestampText(value))
     case .blob(let value):
       self = .blob(value)
     case .null:
@@ -52,8 +53,19 @@ extension SQLStatement.Argument {
   }
 }
 
-/// A date as ISO 8601 text with milliseconds, in UTC, so dates sort and compare as text.
-func timestampText(_ date: Date) -> String {
+/// The seconds since 1970 of the first and last milliseconds of years 1 to 9999, as
+/// `ISO8601DateFormatter` writes them. The first is `Date.distantPast`: the formatter uses the
+/// Julian calendar before 1582. The last isn't the start of 10000, which the half millisecond
+/// before it rounds up to.
+private let writableSeconds = -62_135_769_600.0...253_402_300_799.999
+
+/// A date as ISO 8601 text with milliseconds, in UTC, so dates sort and compare as text. Throws
+/// outside years 1 to 9999, where they wouldn't, and on NaN, which the formatter writes as empty
+/// text, or as 1970 on iOS 17.
+func timestampText(_ date: Date) throws -> String {
+  guard writableSeconds.contains(date.timeIntervalSince1970) else {
+    throw SQLRenderError.dateOutOfRange
+  }
   let formatter = ISO8601DateFormatter()
   formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
   return formatter.string(from: date)

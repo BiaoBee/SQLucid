@@ -600,6 +600,8 @@ Setting a `NOT NULL` column to nil is a compile error. So is a value of the wron
 
 A `Double` that is infinite is bound as infinity. `renderInline`, which has no way to write it as a literal, writes `9e999` or `-9e999`, which SQLite reads as infinity. NaN makes rendering throw, since SQLite would store it as `NULL`, bound or not.
 
+A `Date` must be in years 1 to 9999, which `Date.distantPast` and `Date.distantFuture` are. Outside them the text it's stored as wouldn't sort, so rendering throws `SQLRenderError.dateOutOfRange`, as it does for a NaN or infinite date. One cause is a timestamp in milliseconds passed as seconds: divide it by 1000.
+
 Some mistakes depend on values, so the types can't catch them. Rendering an insert, update or upsert throws `SQLRenderError` on these, and the caller decides what to do:
 
 - a block with every line skipped by its `if`s
@@ -668,7 +670,7 @@ Queries, inserts, updates and deletes render as an `SQLStatement`. Prepare its `
 
 SQLite allows at most 32,766 values in one statement by default, so `render` throws `SQLRenderError.tooManyParameters` on more, such as a multi-row insert of thousands of rows. `SQLRenderer(maximumParameterCount:)` sets another limit. DDL takes no placeholders in SQLite, so `renderCreateTable` and `render` of a `DDLStatement` return a `String`, with defaults written in.
 
-Rendering throws `SQLRenderError` when a statement's values make it invalid, such as NaN, division by 0, a negative `LIMIT` or a block whose lines were all skipped: see [Update](#update). `renderDropTable`, `renderDropIndex`, `renderCreateIndex` and `render` of an `insertDefaultValues()` statement can't fail, so they don't throw. A statement only the internal API or a hand-written schema can get wrong, such as a `CREATE TABLE` with no columns, still stops the app.
+Rendering throws `SQLRenderError` when a statement's values make it invalid, such as NaN, a date out of range, division by 0, a negative `LIMIT` or a block whose lines were all skipped: see [Update](#update). `renderDropTable`, `renderDropIndex`, `renderCreateIndex` and `render` of an `insertDefaultValues()` statement can't fail, so they don't throw. A statement only the internal API or a hand-written schema can get wrong, such as a `CREATE TABLE` with no columns, still stops the app.
 
 The current renderer is SQLite-focused:
 

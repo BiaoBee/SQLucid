@@ -21,6 +21,10 @@ public enum SQLRenderError: Error, Equatable, Sendable, CustomStringConvertible 
   case readsAnotherTable(clause: String, table: String, column: String, reference: String)
   /// A `Double` value was NaN, which SQLite would store as `NULL`.
   case notANumber
+  /// A `Date` was NaN, infinite or outside years 1 to 9999, such as from milliseconds passed as
+  /// seconds. Those years can't be written as text that sorts: a year before 1 loses its era, and
+  /// 10000 sorts before 9999. `Date.distantPast` and `Date.distantFuture` are inside.
+  case dateOutOfRange
   /// `/` or `%` divided by a value of 0, such as `old.score / parts` when `parts` is 0. SQLite would
   /// return `NULL`. A column that is 0 can't be seen here, so dividing by one is optional instead.
   case divisionByZero
@@ -60,6 +64,8 @@ public enum SQLRenderError: Error, Equatable, Sendable, CustomStringConvertible 
       "\(clause) on '\(table)' sets '\(column)' from '\(reference)', a column of another table or alias"
     case .notANumber:
       "SQLite can't store NaN: it would become NULL"
+    case .dateOutOfRange:
+      "A Date must be in years 1 to 9999 to be stored as text that sorts: check that its interval is in seconds, not milliseconds"
     case .divisionByZero:
       "The divisor of / or % is 0: SQLite would return NULL"
     case .negativeRowCount(let clause, let count):

@@ -134,8 +134,9 @@ public struct SQLRenderer: Sendable {
   }
 
   /// Throws `SQLRenderError` when a row sets no column, when rows set different columns, when
-  /// the sequence of a multi-row insert was empty, when a block sets a column twice, on NaN, and
-  /// when the rows need more placeholders than `maximumParameterCount`.
+  /// the sequence of a multi-row insert was empty, when a block sets a column twice, on NaN, on a
+  /// `Date` outside years 1 to 9999, and when the rows need more placeholders than
+  /// `maximumParameterCount`.
   public func render<Table>(_ statement: InsertStatement<Table>) throws -> SQLStatement {
     try parameterized { try sql(for: statement, $0) }
   }
@@ -154,8 +155,8 @@ public struct SQLRenderer: Sendable {
   }
 
   /// Throws `SQLRenderError` when the block sets no column or a column twice, when a value reads
-  /// another table or alias, on NaN, on division by a value of 0, and when it needs more
-  /// placeholders than `maximumParameterCount`.
+  /// another table or alias, on NaN, on a `Date` outside years 1 to 9999, on division by a value
+  /// of 0, and when it needs more placeholders than `maximumParameterCount`.
   public func render(_ statement: UpdateStatement) throws -> SQLStatement {
     try parameterized { try sql(for: statement, $0) }
   }
@@ -165,8 +166,8 @@ public struct SQLRenderer: Sendable {
     try inline { try sql(for: statement, $0) }
   }
 
-  /// Throws `SQLRenderError` on NaN, on division by a value of 0, and when the condition needs more
-  /// placeholders than `maximumParameterCount`.
+  /// Throws `SQLRenderError` on NaN, on a `Date` outside years 1 to 9999, on division by a value
+  /// of 0, and when the condition needs more placeholders than `maximumParameterCount`.
   public func render(_ statement: DeleteStatement) throws -> SQLStatement {
     try parameterized { try sql(for: statement, $0) }
   }
@@ -175,8 +176,9 @@ public struct SQLRenderer: Sendable {
     try inline { try sql(for: statement, $0) }
   }
 
-  /// Throws `SQLRenderError` on NaN, on division by a value of 0, on a negative `LIMIT` or offset,
-  /// and when the query needs more placeholders than `maximumParameterCount`.
+  /// Throws `SQLRenderError` on NaN, on a `Date` outside years 1 to 9999, on division by a value
+  /// of 0, on a negative `LIMIT` or offset, and when the query needs more placeholders than
+  /// `maximumParameterCount`.
   public func render(_ query: Query) throws -> SQLStatement {
     try parameterized { try sql(for: query, $0) }
   }
@@ -549,7 +551,7 @@ public struct SQLRenderer: Sendable {
     case .boolean(let value):
       return value ? "TRUE" : "FALSE"
     case .timestamp(let value):
-      return "'\(timestampText(value))'"
+      return try "'\(timestampText(value))'"
     case .blob(let value):
       let hex = value.map { String(format: "%02X", $0) }.joined()
       return "X'\(hex)'"

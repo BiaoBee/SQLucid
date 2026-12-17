@@ -551,6 +551,25 @@
       }
     }
 
+    @Test("Dates across the whole range sort in SQLite as they do in Swift")
+    func testDateRangeSorts() throws {
+      let database = try SQLiteDatabase()
+      try database.run("CREATE TABLE moments (n INTEGER, at TEXT)")
+      // The edges, both sides of the switch to the Gregorian calendar, and now.
+      let seconds = [
+        -62_135_769_600, -62_135_769_599.999, -12_219_292_800.001, -12_219_292_800, -0.001, 0,
+        1_797_400_000, 64_092_211_200, 253_402_300_799.998, 253_402_300_799.999,
+      ]
+      for (index, value) in seconds.enumerated().reversed() {
+        let text = try renderer.renderInline(
+          .literal(.timestamp(Date(timeIntervalSince1970: value))))
+        try database.run("INSERT INTO moments VALUES (\(index), \(text))")
+      }
+
+      let sorted = try database.run("SELECT n FROM moments ORDER BY at")
+      #expect(sorted == seconds.indices.map { [String($0)] })
+    }
+
     @Test("UPDATE, DELETE, and both upsert forms change the expected rows")
     func testDML() throws {
       let database = try makeDatabaseWithUsers()
