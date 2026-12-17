@@ -41,6 +41,36 @@ struct ReadmeTests {
 
   private let renderer = SQLRenderer()
 
+  /// The quick start's model, named apart from the other examples' `User`.
+  @Schema(name: "users")
+  struct QuickStartUser {
+    @Column(.primaryKey) let id: Int
+    @Column(.unique) let email: String
+    @Column let name: String?
+  }
+
+  @Test("Quick start")
+  func testQuickStart() throws {
+    #expect(
+      try renderer.renderCreateTable(QuickStartUser.schema)
+        == #"CREATE TABLE "users" ("id" INTEGER NOT NULL, "email" TEXT NOT NULL UNIQUE, "name" TEXT, PRIMARY KEY ("id"))"#
+    )
+
+    let insert = try renderer.render(
+      QuickStartUser.insert { .id(1).email("ada@example.com").name("Ada") })
+    #expect(insert.sql == #"INSERT INTO "users" ("id", "email", "name") VALUES (?, ?, ?)"#)
+    #expect(insert.arguments == [.integer(1), .text("ada@example.com"), .text("Ada")])
+
+    let query = try renderer.render(
+      Query {
+        SELECT { QuickStartUser.name }
+        FROM(QuickStartUser.self)
+        WHERE { QuickStartUser.email == "ada@example.com" }
+      })
+    #expect(query.sql == #"SELECT "users"."name" FROM "users" WHERE ("users"."email" = ?)"#)
+    #expect(query.arguments == [.text("ada@example.com")])
+  }
+
   @Test("Building Queries")
   func testQuery() throws {
     let query = Query {

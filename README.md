@@ -6,9 +6,72 @@ The project models SQL as Swift types instead of raw strings, with a macro-drive
 
 ## Status
 
-This repository is a work in progress and is not ready to be used yet. It can already build schemas, queries, and SQLite DDL and DML statements, but the API, DSL, schema model, and renderer are still evolving.
+0.1.0 is the first release. SQLucid writes SQL for SQLite: schemas, queries, inserts, updates, deletes and upserts. It doesn't open a database or run statements, so your app runs them, with SQLite's C API or a library of its choice.
 
-Before 1.0, any release can change the API. That includes a new case in `SQLValue`, `SQLStatement.Argument` or `SQLRenderError`, so give a `switch` over one of them a `default`.
+Before 1.0, any release can change the API. That includes a new case in `SQLValue`, `SQLStatement.Argument` or `SQLRenderError`, so give a `switch` over one of them a `default`. See [CHANGELOG.md](CHANGELOG.md) for what changed.
+
+## Requirements
+
+- Swift 6.2 or later, which is Xcode 26 or later
+- macOS 12, iOS 15, tvOS 15, watchOS 9 or visionOS 1
+- Linux isn't supported yet
+
+## Installation
+
+In Xcode, choose File > Add Package Dependencies, enter `https://github.com/BiaoBee/SQLucid`, and add the `SQLucid` library to your app. In a `Package.swift`:
+
+```swift
+dependencies: [
+  .package(url: "https://github.com/BiaoBee/SQLucid.git", from: "0.1.0")
+],
+targets: [
+  .target(name: "MyApp", dependencies: [.product(name: "SQLucid", package: "SQLucid")])
+]
+```
+
+`@Schema` is a macro, so the first clean build also builds swift-syntax. On an M1 Pro, a debug build of a new app took about 10 seconds with SwiftPM's prebuilt swift-syntax, and about 25 seconds without it. A release build takes longer.
+
+## Quick start
+
+```swift
+import SQLucid
+
+@Schema(name: "users")
+struct User {
+  @Column(.primaryKey) let id: Int
+  @Column(.unique) let email: String
+  @Column let name: String?
+}
+
+let renderer = SQLRenderer()
+
+print(try renderer.renderCreateTable(User.schema))
+// CREATE TABLE "users" ("id" INTEGER NOT NULL, "email" TEXT NOT NULL UNIQUE, "name" TEXT, PRIMARY KEY ("id"))
+
+let insert = try renderer.render(User.insert { .id(1).email("ada@example.com").name("Ada") })
+print(insert.sql)
+// INSERT INTO "users" ("id", "email", "name") VALUES (?, ?, ?)
+// insert.arguments: [.integer(1), .text("ada@example.com"), .text("Ada")]
+
+let query = try renderer.render(
+  Query {
+    SELECT { User.name }
+    FROM(User.self)
+    WHERE { User.email == "ada@example.com" }
+  })
+print(query.sql)
+// SELECT "users"."name" FROM "users" WHERE ("users"."email" = ?)
+// query.arguments: [.text("ada@example.com")]
+```
+
+Prepare each statement's `sql` with SQLite and bind its `arguments` in order: see [Rendering](#rendering).
+
+## Safety
+
+- `render` binds every value: the SQL holds only `?`, so a value can't change what a statement does, and one prepared statement can be reused
+- Table, column and alias names are always quoted and escaped. They come from your code, not from values, and a name with a NUL character stops the app
+- `renderInline` writes values into the SQL as escaped literals, for logs, tests and DDL. Run what `render` returns instead, so values stay bound
+- A misspelt column of a hand-written table without `table:` can read as text on Apple's SQLite: see [hand-written tables](#joins-and-aliases)
 
 ## Goals
 
