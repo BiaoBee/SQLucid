@@ -32,6 +32,10 @@ public struct SchemaMacro: MemberMacro {
     let options = try parseOptions(from: node)
     let tableName = options.name ?? structDecl.name.text.lowercased()
     let accessPrefix = accessModifierPrefix(from: structDecl.modifiers)
+    // In a module with MainActor default isolation, the struct and every member without an
+    // annotation would be on the main actor, so neither the conformances nor rendering off the
+    // main actor would compile. The nested types' own members follow their type.
+    let memberPrefix = "\(accessPrefix)nonisolated "
     let columns = try storedColumns(in: structDecl)
 
     guard !columns.isEmpty else {
@@ -65,7 +69,7 @@ public struct SchemaMacro: MemberMacro {
       let annotation = needsType ? ": Column<\(columnType)>" : ""
       return DeclSyntax(
         stringLiteral:
-          "\(accessPrefix)static let \(column.propertyName)\(annotation) = Column<\(columnType)>(name: \(swiftStringLiteral(column.columnName)), table: \(swiftStringLiteral(tableName)))\(autoIncrementSuffix)\(uniqueSuffix)\(defaultSuffix)\(referencesSuffix)"
+          "\(memberPrefix)static let \(column.propertyName)\(annotation) = Column<\(columnType)>(name: \(swiftStringLiteral(column.columnName)), table: \(swiftStringLiteral(tableName)))\(autoIncrementSuffix)\(uniqueSuffix)\(defaultSuffix)\(referencesSuffix)"
       )
     }
 
@@ -74,7 +78,7 @@ public struct SchemaMacro: MemberMacro {
 
     let schemaMember = DeclSyntax(
       stringLiteral:
-        "\(accessPrefix)static let schema = TableSchema(name: \(swiftStringLiteral(tableName)), columns: [\(schemaColumns)], primaryKey: [\(primaryKey)], ifNotExists: \(options.ifNotExists ? "true" : "false"))"
+        "\(memberPrefix)static let schema = TableSchema(name: \(swiftStringLiteral(tableName)), columns: [\(schemaColumns)], primaryKey: [\(primaryKey)], ifNotExists: \(options.ifNotExists ? "true" : "false"))"
     )
 
     let aliasedColumns = columns.map { column -> String in
@@ -89,7 +93,7 @@ public struct SchemaMacro: MemberMacro {
     // The struct's own name, so `Table` refers to it from inside the nested `Aliased`.
     let aliasedMember = DeclSyntax(
       stringLiteral: """
-        \(accessPrefix)struct Aliased: SQLTableAlias {
+        \(memberPrefix)struct Aliased: SQLTableAlias {
             \(accessPrefix)typealias Table = \(structDecl.name.text)
             \(accessPrefix)let sqlAlias: String
         \(aliasedColumns)
@@ -99,7 +103,7 @@ public struct SchemaMacro: MemberMacro {
 
     let asMember = DeclSyntax(
       stringLiteral:
-        "\(accessPrefix)static func `as`(_ alias: String) -> Aliased { Aliased(sqlAlias: alias) }"
+        "\(memberPrefix)static func `as`(_ alias: String) -> Aliased { Aliased(sqlAlias: alias) }"
     )
 
     // One method per column, both static and instance, so a block's first line can start with a
@@ -162,7 +166,7 @@ public struct SchemaMacro: MemberMacro {
 
     let valuesMember = DeclSyntax(
       stringLiteral: """
-        \(accessPrefix)struct Values<_Mode>: SQLColumnValues {
+        \(memberPrefix)struct Values<_Mode>: SQLColumnValues {
             \(accessPrefix)var _assignments: [ColumnAssignment] = []
             \(accessPrefix)init() {}
         \(valuesMethods)
@@ -178,7 +182,7 @@ public struct SchemaMacro: MemberMacro {
 
     let columnsMember = DeclSyntax(
       stringLiteral: """
-        \(accessPrefix)struct Columns: SQLTableColumns {
+        \(memberPrefix)struct Columns: SQLTableColumns {
             \(accessPrefix)let _column: any ColumnRepresentable
             private init(_ column: any ColumnRepresentable) {
                 _column = column
@@ -267,6 +271,10 @@ extension SchemaMacro: ExtensionMacro {
     }
 
     let conformances = protocols.map(\.trimmedDescription).joined(separator: ", ")
-    return [try ExtensionDeclSyntax("extension \(type.trimmed): \(raw: conformances) {}")]
+    // `nonisolated`, so the conformances aren't isolated to the main actor in a module with MainActor
+    // default isolation.
+    return [
+      try ExtensionDeclSyntax("nonisolated extension \(type.trimmed): \(raw: conformances) {}")
+    ]
   }
 }

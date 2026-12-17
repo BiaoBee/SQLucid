@@ -40,7 +40,11 @@ extension SQLType {
 ///   static func sqlValue(_ value: Role) -> SQLValue { .text(value.rawValue) }
 /// }
 /// ```
-public protocol SQLRepresentable {
+///
+/// It inherits `SendableMetatype`, so a conformance is never isolated to an actor: the renderer
+/// uses it from any thread. In a module with MainActor default isolation, a conformance written in
+/// an extension needs `nonisolated`, as in `nonisolated extension Role: SQLRepresentable { … }`.
+public protocol SQLRepresentable: SendableMetatype {
   /// The type without its optional: `Int` for both `Int` and `Int?`. Comparisons, ranges and
   /// lists use it, so a `NULL` can only be written where it means something, and aggregates use
   /// it to return `Int?`, because they are `NULL` when there are no rows.

@@ -102,6 +102,8 @@ The macro also rejects some names and placements of columns: see [Names](Docs/Co
 
 Only properties annotated with `@Column` are included in the generated schema. `@Schema(name:)` sets the table name; without it, the table is named after the type in lowercase, so `struct User` is `user`.
 
+Models work in a module with MainActor default isolation, the default for new Xcode apps, and render on any thread. A custom column type there needs one annotation: see [Custom types](Docs/Columns.md#custom-types).
+
 ### Columns
 
 `@Column` takes `name:` for the SQL name, the flags `.primaryKey`, `.unique` and `.autoIncrement`, a `default:`, and `references:` for a foreign key. A column is nullable when its property is optional, and `NOT NULL` otherwise:

@@ -24,17 +24,17 @@ struct SchemaMacroExpansionTests {
             public let age: Int?
             let ignored: String
 
-            public static let id = Column<Int>(name: "id", table: "users")
+            public nonisolated static let id = Column<Int>(name: "id", table: "users")
 
-            public static let name = Column<String?>(name: "display_name", table: "users").unique()
+            public nonisolated static let name = Column<String?>(name: "display_name", table: "users").unique()
 
-            public static let active = Column<Bool>(name: "active", table: "users").default(true)
+            public nonisolated static let active = Column<Bool>(name: "active", table: "users").default(true)
 
-            public static let age = Column<Int?>(name: "age", table: "users")
+            public nonisolated static let age = Column<Int?>(name: "age", table: "users")
 
-            public static let schema = TableSchema(name: "users", columns: [id, name, active, age], primaryKey: ["id"], ifNotExists: true)
+            public nonisolated static let schema = TableSchema(name: "users", columns: [id, name, active, age], primaryKey: ["id"], ifNotExists: true)
 
-            public struct Aliased: SQLTableAlias {
+            public nonisolated struct Aliased: SQLTableAlias {
                 public typealias Table = User
                 public let sqlAlias: String
                 public var id: Column<Int> {
@@ -51,11 +51,11 @@ struct SchemaMacroExpansionTests {
                 }
             }
 
-            public static func `as`(_ alias: String) -> Aliased {
+            public nonisolated static func `as`(_ alias: String) -> Aliased {
                 Aliased(sqlAlias: alias)
             }
 
-            public struct Values<_Mode>: SQLColumnValues {
+            public nonisolated struct Values<_Mode>: SQLColumnValues {
                 public var _assignments: [ColumnAssignment] = []
                 public init() {
                 }
@@ -189,7 +189,7 @@ struct SchemaMacroExpansionTests {
 
             public typealias UpdateValues = Values<SQLWrite.Update>
 
-            public struct Columns: SQLTableColumns {
+            public nonisolated struct Columns: SQLTableColumns {
                 public let _column: any ColumnRepresentable
                 private init(_ column: any ColumnRepresentable) {
                     _column = column
@@ -209,7 +209,7 @@ struct SchemaMacroExpansionTests {
             }
         }
 
-        extension User: SQLTable, SQLWritableTable {
+        nonisolated extension User: SQLTable, SQLWritableTable {
         }
         """
     )
@@ -228,11 +228,11 @@ struct SchemaMacroExpansionTests {
         struct Book {
             let id: Int
 
-            static let id = Column<Int>(name: "id", table: "book")
+            nonisolated static let id = Column<Int>(name: "id", table: "book")
 
-            static let schema = TableSchema(name: "book", columns: [id], primaryKey: [], ifNotExists: false)
+            nonisolated static let schema = TableSchema(name: "book", columns: [id], primaryKey: [], ifNotExists: false)
 
-            struct Aliased: SQLTableAlias {
+            nonisolated struct Aliased: SQLTableAlias {
                 typealias Table = Book
                 let sqlAlias: String
                 var id: Column<Int> {
@@ -240,11 +240,11 @@ struct SchemaMacroExpansionTests {
                 }
             }
 
-            static func `as`(_ alias: String) -> Aliased {
+            nonisolated static func `as`(_ alias: String) -> Aliased {
                 Aliased(sqlAlias: alias)
             }
 
-            struct Values<_Mode>: SQLColumnValues {
+            nonisolated struct Values<_Mode>: SQLColumnValues {
                 var _assignments: [ColumnAssignment] = []
                 init() {
                 }
@@ -282,7 +282,7 @@ struct SchemaMacroExpansionTests {
 
             typealias UpdateValues = Values<SQLWrite.Update>
 
-            struct Columns: SQLTableColumns {
+            nonisolated struct Columns: SQLTableColumns {
                 let _column: any ColumnRepresentable
                 private init(_ column: any ColumnRepresentable) {
                     _column = column
@@ -293,7 +293,7 @@ struct SchemaMacroExpansionTests {
             }
         }
 
-        extension Book: SQLTable, SQLWritableTable {
+        nonisolated extension Book: SQLTable, SQLWritableTable {
         }
         """
     )
@@ -315,11 +315,11 @@ struct SchemaMacroExpansionTests {
         struct A {
             var v: \(type)
 
-            static let v = Column<Int?>(name: "v", table: "a")
+            nonisolated static let v = Column<Int?>(name: "v", table: "a")
 
-            static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
+            nonisolated static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
 
-            struct Aliased: SQLTableAlias {
+            nonisolated struct Aliased: SQLTableAlias {
                 typealias Table = A
                 let sqlAlias: String
                 var v: Column<Int?> {
@@ -327,11 +327,11 @@ struct SchemaMacroExpansionTests {
                 }
             }
 
-            static func `as`(_ alias: String) -> Aliased {
+            nonisolated static func `as`(_ alias: String) -> Aliased {
                 Aliased(sqlAlias: alias)
             }
 
-            struct Values<_Mode>: SQLColumnValues {
+            nonisolated struct Values<_Mode>: SQLColumnValues {
                 var _assignments: [ColumnAssignment] = []
                 init() {
                 }
@@ -375,7 +375,7 @@ struct SchemaMacroExpansionTests {
 
             typealias UpdateValues = Values<SQLWrite.Update>
 
-            struct Columns: SQLTableColumns {
+            nonisolated struct Columns: SQLTableColumns {
                 let _column: any ColumnRepresentable
                 private init(_ column: any ColumnRepresentable) {
                     _column = column
@@ -386,7 +386,7 @@ struct SchemaMacroExpansionTests {
             }
         }
 
-        extension A: SQLTable, SQLWritableTable {
+        nonisolated extension A: SQLTable, SQLWritableTable {
         }
         """
     )
@@ -405,11 +405,11 @@ struct SchemaMacroExpansionTests {
         struct A {
             let v: String?
 
-            static let v = Column<String?>(name: "v", table: "a")
+            nonisolated static let v = Column<String?>(name: "v", table: "a")
 
-            static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
+            nonisolated static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
 
-            struct Aliased: SQLTableAlias {
+            nonisolated struct Aliased: SQLTableAlias {
                 typealias Table = A
                 let sqlAlias: String
                 var v: Column<String?> {
@@ -417,11 +417,11 @@ struct SchemaMacroExpansionTests {
                 }
             }
 
-            static func `as`(_ alias: String) -> Aliased {
+            nonisolated static func `as`(_ alias: String) -> Aliased {
                 Aliased(sqlAlias: alias)
             }
 
-            struct Values<_Mode>: SQLColumnValues {
+            nonisolated struct Values<_Mode>: SQLColumnValues {
                 var _assignments: [ColumnAssignment] = []
                 init() {
                 }
@@ -465,7 +465,7 @@ struct SchemaMacroExpansionTests {
 
             typealias UpdateValues = Values<SQLWrite.Update>
 
-            struct Columns: SQLTableColumns {
+            nonisolated struct Columns: SQLTableColumns {
                 let _column: any ColumnRepresentable
                 private init(_ column: any ColumnRepresentable) {
                     _column = column
@@ -476,7 +476,7 @@ struct SchemaMacroExpansionTests {
             }
         }
 
-        extension A: SQLTable, SQLWritableTable {
+        nonisolated extension A: SQLTable, SQLWritableTable {
         }
         """
     )
@@ -495,11 +495,11 @@ struct SchemaMacroExpansionTests {
         struct Book {
             let id: Int
 
-            static let id: Column<Int> = Column<Int>(name: "id", table: "book").autoIncrement()
+            nonisolated static let id: Column<Int> = Column<Int>(name: "id", table: "book").autoIncrement()
 
-            static let schema = TableSchema(name: "book", columns: [id], primaryKey: ["id"], ifNotExists: false)
+            nonisolated static let schema = TableSchema(name: "book", columns: [id], primaryKey: ["id"], ifNotExists: false)
 
-            struct Aliased: SQLTableAlias {
+            nonisolated struct Aliased: SQLTableAlias {
                 typealias Table = Book
                 let sqlAlias: String
                 var id: Column<Int> {
@@ -507,11 +507,11 @@ struct SchemaMacroExpansionTests {
                 }
             }
 
-            static func `as`(_ alias: String) -> Aliased {
+            nonisolated static func `as`(_ alias: String) -> Aliased {
                 Aliased(sqlAlias: alias)
             }
 
-            struct Values<_Mode>: SQLColumnValues {
+            nonisolated struct Values<_Mode>: SQLColumnValues {
                 var _assignments: [ColumnAssignment] = []
                 init() {
                 }
@@ -549,7 +549,7 @@ struct SchemaMacroExpansionTests {
 
             typealias UpdateValues = Values<SQLWrite.Update>
 
-            struct Columns: SQLTableColumns {
+            nonisolated struct Columns: SQLTableColumns {
                 let _column: any ColumnRepresentable
                 private init(_ column: any ColumnRepresentable) {
                     _column = column
@@ -560,7 +560,7 @@ struct SchemaMacroExpansionTests {
             }
         }
 
-        extension Book: SQLTable, SQLWritableTable {
+        nonisolated extension Book: SQLTable, SQLWritableTable {
         }
         """
     )
@@ -579,11 +579,11 @@ struct SchemaMacroExpansionTests {
         struct A {
             let v: String?
 
-            static let v: Column<String?> = Column<String?>(name: "v", table: "a").references(Outer.B.code, onDelete: .setNull, onUpdate: .cascade)
+            nonisolated static let v: Column<String?> = Column<String?>(name: "v", table: "a").references(Outer.B.code, onDelete: .setNull, onUpdate: .cascade)
 
-            static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
+            nonisolated static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
 
-            struct Aliased: SQLTableAlias {
+            nonisolated struct Aliased: SQLTableAlias {
                 typealias Table = A
                 let sqlAlias: String
                 var v: Column<String?> {
@@ -591,11 +591,11 @@ struct SchemaMacroExpansionTests {
                 }
             }
 
-            static func `as`(_ alias: String) -> Aliased {
+            nonisolated static func `as`(_ alias: String) -> Aliased {
                 Aliased(sqlAlias: alias)
             }
 
-            struct Values<_Mode>: SQLColumnValues {
+            nonisolated struct Values<_Mode>: SQLColumnValues {
                 var _assignments: [ColumnAssignment] = []
                 init() {
                 }
@@ -639,7 +639,7 @@ struct SchemaMacroExpansionTests {
 
             typealias UpdateValues = Values<SQLWrite.Update>
 
-            struct Columns: SQLTableColumns {
+            nonisolated struct Columns: SQLTableColumns {
                 let _column: any ColumnRepresentable
                 private init(_ column: any ColumnRepresentable) {
                     _column = column
@@ -650,7 +650,7 @@ struct SchemaMacroExpansionTests {
             }
         }
 
-        extension A: SQLTable, SQLWritableTable {
+        nonisolated extension A: SQLTable, SQLWritableTable {
         }
         """
     )
@@ -669,11 +669,11 @@ struct SchemaMacroExpansionTests {
         struct A {
             let `order`: Int
 
-            static let `order` = Column<Int>(name: "order", table: "a")
+            nonisolated static let `order` = Column<Int>(name: "order", table: "a")
 
-            static let schema = TableSchema(name: "a", columns: [`order`], primaryKey: [], ifNotExists: false)
+            nonisolated static let schema = TableSchema(name: "a", columns: [`order`], primaryKey: [], ifNotExists: false)
 
-            struct Aliased: SQLTableAlias {
+            nonisolated struct Aliased: SQLTableAlias {
                 typealias Table = A
                 let sqlAlias: String
                 var `order`: Column<Int> {
@@ -681,11 +681,11 @@ struct SchemaMacroExpansionTests {
                 }
             }
 
-            static func `as`(_ alias: String) -> Aliased {
+            nonisolated static func `as`(_ alias: String) -> Aliased {
                 Aliased(sqlAlias: alias)
             }
 
-            struct Values<_Mode>: SQLColumnValues {
+            nonisolated struct Values<_Mode>: SQLColumnValues {
                 var _assignments: [ColumnAssignment] = []
                 init() {
                 }
@@ -723,7 +723,7 @@ struct SchemaMacroExpansionTests {
 
             typealias UpdateValues = Values<SQLWrite.Update>
 
-            struct Columns: SQLTableColumns {
+            nonisolated struct Columns: SQLTableColumns {
                 let _column: any ColumnRepresentable
                 private init(_ column: any ColumnRepresentable) {
                     _column = column
@@ -734,7 +734,7 @@ struct SchemaMacroExpansionTests {
             }
         }
 
-        extension A: SQLTable, SQLWritableTable {
+        nonisolated extension A: SQLTable, SQLWritableTable {
         }
         """
     )
@@ -755,13 +755,13 @@ struct SchemaMacroExpansionTests {
             let userId: Int
             let role: String
 
-            static let userId = Column<Int>(name: "user_id", table: "membership")
+            nonisolated static let userId = Column<Int>(name: "user_id", table: "membership")
 
-            static let role = Column<String>(name: "role", table: "membership")
+            nonisolated static let role = Column<String>(name: "role", table: "membership")
 
-            static let schema = TableSchema(name: "membership", columns: [userId, role], primaryKey: ["user_id", "role"], ifNotExists: false)
+            nonisolated static let schema = TableSchema(name: "membership", columns: [userId, role], primaryKey: ["user_id", "role"], ifNotExists: false)
 
-            struct Aliased: SQLTableAlias {
+            nonisolated struct Aliased: SQLTableAlias {
                 typealias Table = Membership
                 let sqlAlias: String
                 var userId: Column<Int> {
@@ -772,11 +772,11 @@ struct SchemaMacroExpansionTests {
                 }
             }
 
-            static func `as`(_ alias: String) -> Aliased {
+            nonisolated static func `as`(_ alias: String) -> Aliased {
                 Aliased(sqlAlias: alias)
             }
 
-            struct Values<_Mode>: SQLColumnValues {
+            nonisolated struct Values<_Mode>: SQLColumnValues {
                 var _assignments: [ColumnAssignment] = []
                 init() {
                 }
@@ -842,7 +842,7 @@ struct SchemaMacroExpansionTests {
 
             typealias UpdateValues = Values<SQLWrite.Update>
 
-            struct Columns: SQLTableColumns {
+            nonisolated struct Columns: SQLTableColumns {
                 let _column: any ColumnRepresentable
                 private init(_ column: any ColumnRepresentable) {
                     _column = column
@@ -856,7 +856,7 @@ struct SchemaMacroExpansionTests {
             }
         }
 
-        extension Membership: SQLTable, SQLWritableTable {
+        nonisolated extension Membership: SQLTable, SQLWritableTable {
         }
         """
     )
@@ -873,7 +873,7 @@ struct SchemaMacroExpansionTests {
               }
           }
           let helper = 1
-          static let shared = 2
+          nonisolated static let shared = 2
           var computed: Int {
               1
           }
@@ -888,18 +888,18 @@ struct SchemaMacroExpansionTests {
                 }
             }
             let helper = 1
-            static let shared = 2
+            nonisolated static let shared = 2
             var computed: Int {
                 1
             }
             func method() {
             }
 
-            static let v = Column<Int>(name: "v", table: "a")
+            nonisolated static let v = Column<Int>(name: "v", table: "a")
 
-            static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
+            nonisolated static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
 
-            struct Aliased: SQLTableAlias {
+            nonisolated struct Aliased: SQLTableAlias {
                 typealias Table = A
                 let sqlAlias: String
                 var v: Column<Int> {
@@ -907,11 +907,11 @@ struct SchemaMacroExpansionTests {
                 }
             }
 
-            static func `as`(_ alias: String) -> Aliased {
+            nonisolated static func `as`(_ alias: String) -> Aliased {
                 Aliased(sqlAlias: alias)
             }
 
-            struct Values<_Mode>: SQLColumnValues {
+            nonisolated struct Values<_Mode>: SQLColumnValues {
                 var _assignments: [ColumnAssignment] = []
                 init() {
                 }
@@ -949,7 +949,7 @@ struct SchemaMacroExpansionTests {
 
             typealias UpdateValues = Values<SQLWrite.Update>
 
-            struct Columns: SQLTableColumns {
+            nonisolated struct Columns: SQLTableColumns {
                 let _column: any ColumnRepresentable
                 private init(_ column: any ColumnRepresentable) {
                     _column = column
@@ -960,7 +960,7 @@ struct SchemaMacroExpansionTests {
             }
         }
 
-        extension A: SQLTable, SQLWritableTable {
+        nonisolated extension A: SQLTable, SQLWritableTable {
         }
         """
     )
@@ -979,11 +979,11 @@ struct SchemaMacroExpansionTests {
         struct A {
             let v: Int
 
-            static let v = Column<Int>(name: "v", table: "a")
+            nonisolated static let v = Column<Int>(name: "v", table: "a")
 
-            static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
+            nonisolated static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
 
-            struct Aliased: SQLTableAlias {
+            nonisolated struct Aliased: SQLTableAlias {
                 typealias Table = A
                 let sqlAlias: String
                 var v: Column<Int> {
@@ -991,11 +991,11 @@ struct SchemaMacroExpansionTests {
                 }
             }
 
-            static func `as`(_ alias: String) -> Aliased {
+            nonisolated static func `as`(_ alias: String) -> Aliased {
                 Aliased(sqlAlias: alias)
             }
 
-            struct Values<_Mode>: SQLColumnValues {
+            nonisolated struct Values<_Mode>: SQLColumnValues {
                 var _assignments: [ColumnAssignment] = []
                 init() {
                 }
@@ -1033,7 +1033,7 @@ struct SchemaMacroExpansionTests {
 
             typealias UpdateValues = Values<SQLWrite.Update>
 
-            struct Columns: SQLTableColumns {
+            nonisolated struct Columns: SQLTableColumns {
                 let _column: any ColumnRepresentable
                 private init(_ column: any ColumnRepresentable) {
                     _column = column
@@ -1044,7 +1044,7 @@ struct SchemaMacroExpansionTests {
             }
         }
 
-        extension A: SQLTable, SQLWritableTable {
+        nonisolated extension A: SQLTable, SQLWritableTable {
         }
         """
     )
@@ -1063,11 +1063,11 @@ struct SchemaMacroExpansionTests {
         private struct A {
             let v: Int
 
-            fileprivate static let v = Column<Int>(name: "v", table: "a")
+            fileprivate nonisolated static let v = Column<Int>(name: "v", table: "a")
 
-            fileprivate static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
+            fileprivate nonisolated static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
 
-            fileprivate struct Aliased: SQLTableAlias {
+            fileprivate nonisolated struct Aliased: SQLTableAlias {
                 fileprivate typealias Table = A
                 fileprivate let sqlAlias: String
                 fileprivate var v: Column<Int> {
@@ -1075,11 +1075,11 @@ struct SchemaMacroExpansionTests {
                 }
             }
 
-            fileprivate static func `as`(_ alias: String) -> Aliased {
+            fileprivate nonisolated static func `as`(_ alias: String) -> Aliased {
                 Aliased(sqlAlias: alias)
             }
 
-            fileprivate struct Values<_Mode>: SQLColumnValues {
+            fileprivate nonisolated struct Values<_Mode>: SQLColumnValues {
                 fileprivate var _assignments: [ColumnAssignment] = []
                 fileprivate init() {
                 }
@@ -1117,7 +1117,7 @@ struct SchemaMacroExpansionTests {
 
             fileprivate typealias UpdateValues = Values<SQLWrite.Update>
 
-            fileprivate struct Columns: SQLTableColumns {
+            fileprivate nonisolated struct Columns: SQLTableColumns {
                 fileprivate let _column: any ColumnRepresentable
                 private init(_ column: any ColumnRepresentable) {
                     _column = column
@@ -1128,7 +1128,7 @@ struct SchemaMacroExpansionTests {
             }
         }
 
-        extension A: SQLTable, SQLWritableTable {
+        nonisolated extension A: SQLTable, SQLWritableTable {
         }
         """
     )
@@ -1901,11 +1901,11 @@ private let invalidCases: [InvalidMacroCase] = [
               let w: Int
           }
 
-          static let v = Column<Int>(name: "v", table: "a")
+          nonisolated static let v = Column<Int>(name: "v", table: "a")
 
-          static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
+          nonisolated static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
 
-          struct Aliased: SQLTableAlias {
+          nonisolated struct Aliased: SQLTableAlias {
               typealias Table = A
               let sqlAlias: String
               var v: Column<Int> {
@@ -1913,11 +1913,11 @@ private let invalidCases: [InvalidMacroCase] = [
               }
           }
 
-          static func `as`(_ alias: String) -> Aliased {
+          nonisolated static func `as`(_ alias: String) -> Aliased {
               Aliased(sqlAlias: alias)
           }
 
-          struct Values<_Mode>: SQLColumnValues {
+          nonisolated struct Values<_Mode>: SQLColumnValues {
               var _assignments: [ColumnAssignment] = []
               init() {
               }
@@ -1955,7 +1955,7 @@ private let invalidCases: [InvalidMacroCase] = [
 
           typealias UpdateValues = Values<SQLWrite.Update>
 
-          struct Columns: SQLTableColumns {
+          nonisolated struct Columns: SQLTableColumns {
               let _column: any ColumnRepresentable
               private init(_ column: any ColumnRepresentable) {
                   _column = column
@@ -1966,7 +1966,7 @@ private let invalidCases: [InvalidMacroCase] = [
           }
       }
 
-      extension A: SQLTable, SQLWritableTable {
+      nonisolated extension A: SQLTable, SQLWritableTable {
       }
       """,
     message: "@Column can only be used inside a @Schema struct",
@@ -1989,11 +1989,11 @@ private let invalidCases: [InvalidMacroCase] = [
           func f() {
           }
 
-          static let v = Column<Int>(name: "v", table: "a")
+          nonisolated static let v = Column<Int>(name: "v", table: "a")
 
-          static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
+          nonisolated static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
 
-          struct Aliased: SQLTableAlias {
+          nonisolated struct Aliased: SQLTableAlias {
               typealias Table = A
               let sqlAlias: String
               var v: Column<Int> {
@@ -2001,11 +2001,11 @@ private let invalidCases: [InvalidMacroCase] = [
               }
           }
 
-          static func `as`(_ alias: String) -> Aliased {
+          nonisolated static func `as`(_ alias: String) -> Aliased {
               Aliased(sqlAlias: alias)
           }
 
-          struct Values<_Mode>: SQLColumnValues {
+          nonisolated struct Values<_Mode>: SQLColumnValues {
               var _assignments: [ColumnAssignment] = []
               init() {
               }
@@ -2043,7 +2043,7 @@ private let invalidCases: [InvalidMacroCase] = [
 
           typealias UpdateValues = Values<SQLWrite.Update>
 
-          struct Columns: SQLTableColumns {
+          nonisolated struct Columns: SQLTableColumns {
               let _column: any ColumnRepresentable
               private init(_ column: any ColumnRepresentable) {
                   _column = column
@@ -2054,7 +2054,7 @@ private let invalidCases: [InvalidMacroCase] = [
           }
       }
 
-      extension A: SQLTable, SQLWritableTable {
+      nonisolated extension A: SQLTable, SQLWritableTable {
       }
       """,
     message: "@Column can only be applied to a stored property",
@@ -2075,11 +2075,11 @@ private let invalidCases: [InvalidMacroCase] = [
           let v: Int
           static let s: Int = 1
 
-          static let v = Column<Int>(name: "v", table: "a")
+          nonisolated static let v = Column<Int>(name: "v", table: "a")
 
-          static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
+          nonisolated static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
 
-          struct Aliased: SQLTableAlias {
+          nonisolated struct Aliased: SQLTableAlias {
               typealias Table = A
               let sqlAlias: String
               var v: Column<Int> {
@@ -2087,11 +2087,11 @@ private let invalidCases: [InvalidMacroCase] = [
               }
           }
 
-          static func `as`(_ alias: String) -> Aliased {
+          nonisolated static func `as`(_ alias: String) -> Aliased {
               Aliased(sqlAlias: alias)
           }
 
-          struct Values<_Mode>: SQLColumnValues {
+          nonisolated struct Values<_Mode>: SQLColumnValues {
               var _assignments: [ColumnAssignment] = []
               init() {
               }
@@ -2129,7 +2129,7 @@ private let invalidCases: [InvalidMacroCase] = [
 
           typealias UpdateValues = Values<SQLWrite.Update>
 
-          struct Columns: SQLTableColumns {
+          nonisolated struct Columns: SQLTableColumns {
               let _column: any ColumnRepresentable
               private init(_ column: any ColumnRepresentable) {
                   _column = column
@@ -2140,7 +2140,7 @@ private let invalidCases: [InvalidMacroCase] = [
           }
       }
 
-      extension A: SQLTable, SQLWritableTable {
+      nonisolated extension A: SQLTable, SQLWritableTable {
       }
       """,
     message: "@Column cannot be applied to a static property",
@@ -2165,11 +2165,11 @@ private let invalidCases: [InvalidMacroCase] = [
               1
           }
 
-          static let v = Column<Int>(name: "v", table: "a")
+          nonisolated static let v = Column<Int>(name: "v", table: "a")
 
-          static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
+          nonisolated static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
 
-          struct Aliased: SQLTableAlias {
+          nonisolated struct Aliased: SQLTableAlias {
               typealias Table = A
               let sqlAlias: String
               var v: Column<Int> {
@@ -2177,11 +2177,11 @@ private let invalidCases: [InvalidMacroCase] = [
               }
           }
 
-          static func `as`(_ alias: String) -> Aliased {
+          nonisolated static func `as`(_ alias: String) -> Aliased {
               Aliased(sqlAlias: alias)
           }
 
-          struct Values<_Mode>: SQLColumnValues {
+          nonisolated struct Values<_Mode>: SQLColumnValues {
               var _assignments: [ColumnAssignment] = []
               init() {
               }
@@ -2219,7 +2219,7 @@ private let invalidCases: [InvalidMacroCase] = [
 
           typealias UpdateValues = Values<SQLWrite.Update>
 
-          struct Columns: SQLTableColumns {
+          nonisolated struct Columns: SQLTableColumns {
               let _column: any ColumnRepresentable
               private init(_ column: any ColumnRepresentable) {
                   _column = column
@@ -2230,7 +2230,7 @@ private let invalidCases: [InvalidMacroCase] = [
           }
       }
 
-      extension A: SQLTable, SQLWritableTable {
+      nonisolated extension A: SQLTable, SQLWritableTable {
       }
       """,
     message: "@Column cannot be applied to a computed property",
@@ -2251,11 +2251,11 @@ private let invalidCases: [InvalidMacroCase] = [
           let v: Int
           let (x, y): (Int, Int)
 
-          static let v = Column<Int>(name: "v", table: "a")
+          nonisolated static let v = Column<Int>(name: "v", table: "a")
 
-          static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
+          nonisolated static let schema = TableSchema(name: "a", columns: [v], primaryKey: [], ifNotExists: false)
 
-          struct Aliased: SQLTableAlias {
+          nonisolated struct Aliased: SQLTableAlias {
               typealias Table = A
               let sqlAlias: String
               var v: Column<Int> {
@@ -2263,11 +2263,11 @@ private let invalidCases: [InvalidMacroCase] = [
               }
           }
 
-          static func `as`(_ alias: String) -> Aliased {
+          nonisolated static func `as`(_ alias: String) -> Aliased {
               Aliased(sqlAlias: alias)
           }
 
-          struct Values<_Mode>: SQLColumnValues {
+          nonisolated struct Values<_Mode>: SQLColumnValues {
               var _assignments: [ColumnAssignment] = []
               init() {
               }
@@ -2305,7 +2305,7 @@ private let invalidCases: [InvalidMacroCase] = [
 
           typealias UpdateValues = Values<SQLWrite.Update>
 
-          struct Columns: SQLTableColumns {
+          nonisolated struct Columns: SQLTableColumns {
               let _column: any ColumnRepresentable
               private init(_ column: any ColumnRepresentable) {
                   _column = column
@@ -2316,7 +2316,7 @@ private let invalidCases: [InvalidMacroCase] = [
           }
       }
 
-      extension A: SQLTable, SQLWritableTable {
+      nonisolated extension A: SQLTable, SQLWritableTable {
       }
       """,
     message: "@Column requires a single named property",

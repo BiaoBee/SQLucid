@@ -42,6 +42,12 @@ let package = Package(
       name: "SQLucidTests",
       dependencies: ["SQLucid"]
     ),
+    // A consumer with MainActor default isolation, the default for new Xcode apps.
+    .testTarget(
+      name: "SQLucidMainActorTests",
+      dependencies: ["SQLucid"],
+      swiftSettings: [.defaultIsolation(MainActor.self)]
+    ),
     .testTarget(
       name: "SQLucidMacrosPluginTests",
       dependencies: [

@@ -23,6 +23,24 @@ Example:
 @Column(default: true) let active: Bool
 ```
 
+## Custom types
+
+A column can be `Int`, `Double`, `String`, `Bool`, `Date`, `Data`, or a type of your own that conforms to `SQLRepresentable` by naming how it is stored:
+
+```swift
+enum Role: String, SQLRepresentable, Sendable {
+  case admin, member
+  static let sqlType: SQLType = .text
+  static func sqlValue(_ value: Role) -> SQLValue { .text(value.rawValue) }
+}
+```
+
+A conformance is never isolated to an actor, since rendering can run on any thread. In a module with MainActor default isolation, a conformance written in an extension must say so, or it doesn't compile:
+
+```swift
+nonisolated extension Score: SQLRepresentable { … }
+```
+
 ## Defaults
 
 A default is written into `CREATE TABLE`, so it can't mean "now". `@Column(default: Date())` doesn't compile: every row would get the time the app created the schema. A `Date` takes `Date.distantPast`, `Date.distantFuture`, or an interval written as a number:
