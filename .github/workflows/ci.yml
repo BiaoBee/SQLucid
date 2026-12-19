@@ -94,8 +94,13 @@ jobs:
         with:
           xcode-version: latest-stable
       # Older iOS versions ship a SQLite with much lower limits.
-      - run: >
-          SQLUCID_SKIP_MACRO_TESTS=1 xcodebuild test -scheme SQLucid
-          -destination "platform=iOS Simulator,id=$(Scripts/oldest-simulator.sh iOS)"
-          -only-testing:SQLucidTests -only-testing:SQLucidMainActorTests
-          ENABLE_TESTABILITY=NO 'OTHER_SWIFT_FLAGS=$(inherited) -enable-testing'
+      - run: |
+          simulator=$(Scripts/oldest-simulator.sh iOS)
+          fixture="$RUNNER_TEMP/SQLucidSimulator"
+          mkdir -p "$fixture/Tests" "$fixture/Sources/SimulatorSupport"
+          cp Tests/Simulator/Package.swift "$fixture/Package.swift"
+          cp -R Tests/SQLucidTests Tests/SQLucidMainActorTests "$fixture/Tests/"
+          printf 'public enum SimulatorSupport {}\n' > "$fixture/Sources/SimulatorSupport/SimulatorSupport.swift"
+          cd "$fixture"
+          SQLUCID_SOURCE="$GITHUB_WORKSPACE" xcodebuild test -scheme SQLucidSimulator \
+            -destination "platform=iOS Simulator,id=$simulator"
