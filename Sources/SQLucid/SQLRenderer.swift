@@ -297,9 +297,9 @@ public struct SQLRenderer: Sendable {
   // clause goes in its place in this sequence.
   private func sql(for query: Query, _ values: Values) throws -> String {
     let columns =
-      try query.selectedItems.isEmpty
+      query.selectedItems.isEmpty
       ? "*"
-      : query.selectedItems.map { try sql(for: $0, values) }.joined(separator: ", ")
+      : try query.selectedItems.map { try self.sql(for: $0, values) }.joined(separator: ", ")
 
     let select = query.isDistinct ? "SELECT DISTINCT" : "SELECT"
     var sql = "\(select) \(columns) FROM \(renderTableSource(query.from))"
