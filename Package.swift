@@ -2,6 +2,7 @@
 // The swift-tools-version declares the minimum version of Swift required to build this package.
 
 import CompilerPluginSupport
+import Foundation
 import PackageDescription
 
 let package = Package(
@@ -61,3 +62,9 @@ let package = Package(
     ),
   ]
 )
+
+// Xcode builds every test target in the package scheme even with -only-testing.
+// The macro tests import a host-only executable and cannot be built for an iOS test run.
+if ProcessInfo.processInfo.environment["SQLUCID_SKIP_MACRO_TESTS"] == "1" {
+  package.targets.removeAll { $0.name == "SQLucidMacrosPluginTests" }
+}

@@ -95,7 +95,6 @@ jobs:
           xcode-version: latest-stable
       # Older iOS versions ship a SQLite with much lower limits.
       - run: >
-          xcodebuild test -scheme SQLucid
+          SQLUCID_SKIP_MACRO_TESTS=1 xcodebuild test -scheme SQLucid
           -destination "platform=iOS Simulator,id=$(Scripts/oldest-simulator.sh iOS)"
           -only-testing:SQLucidTests -only-testing:SQLucidMainActorTests
-          -skip-testing:SQLucidMacrosPluginTests

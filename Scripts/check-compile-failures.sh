@@ -15,10 +15,14 @@ module_dir=$bin
 if [ -d "$bin/Modules" ]; then
   module_dir="$bin/Modules"
 fi
+plugin="$bin/SQLucidMacrosPlugin"
+if [ -x "$bin/SQLucidMacrosPlugin-tool" ]; then
+  plugin="$bin/SQLucidMacrosPlugin-tool"
+fi
 dir=CompileFailures
 typecheck() {
   swiftc -typecheck -parse-as-library -I "$module_dir" \
-    -load-plugin-executable "$bin/SQLucidMacrosPlugin#SQLucidMacrosPlugin" \
+    -load-plugin-executable "$plugin#SQLucidMacrosPlugin" \
     "$dir/_Prelude.swift" "$@" 2>&1
 }
 
