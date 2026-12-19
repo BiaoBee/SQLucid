@@ -94,6 +94,7 @@ public func >= <L: SQLOperand>(lhs: L, rhs: L.Value.SQLNonOptional) -> SQLExpres
   ordering(lhs, .greaterThanOrEqual, rhs)
 }
 
+@_disfavoredOverload
 public func == <L: SQLOperand, R: SQLOperand>(
   lhs: L,
   rhs: R
@@ -101,6 +102,7 @@ public func == <L: SQLOperand, R: SQLOperand>(
   compare(lhs, .equals, rhs)
 }
 
+@_disfavoredOverload
 public func != <L: SQLOperand, R: SQLOperand>(
   lhs: L,
   rhs: R
@@ -108,6 +110,7 @@ public func != <L: SQLOperand, R: SQLOperand>(
   compare(lhs, .notEquals, rhs)
 }
 
+@_disfavoredOverload
 public func < <L: SQLOperand, R: SQLOperand>(
   lhs: L,
   rhs: R
@@ -115,6 +118,7 @@ public func < <L: SQLOperand, R: SQLOperand>(
   compare(lhs, .lessThan, rhs)
 }
 
+@_disfavoredOverload
 public func <= <L: SQLOperand, R: SQLOperand>(
   lhs: L,
   rhs: R
@@ -122,6 +126,7 @@ public func <= <L: SQLOperand, R: SQLOperand>(
   compare(lhs, .lessThanOrEqual, rhs)
 }
 
+@_disfavoredOverload
 public func > <L: SQLOperand, R: SQLOperand>(
   lhs: L,
   rhs: R
@@ -129,6 +134,7 @@ public func > <L: SQLOperand, R: SQLOperand>(
   compare(lhs, .greaterThan, rhs)
 }
 
+@_disfavoredOverload
 public func >= <L: SQLOperand, R: SQLOperand>(
   lhs: L,
   rhs: R

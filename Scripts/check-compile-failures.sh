@@ -11,9 +11,13 @@ cd "$(dirname "$0")/.."
 
 swift build --target SQLucid >/dev/null || exit 1
 bin=$(swift build --show-bin-path)
+module_dir=$bin
+if [ -d "$bin/Modules" ]; then
+  module_dir="$bin/Modules"
+fi
 dir=CompileFailures
 typecheck() {
-  swiftc -typecheck -parse-as-library -I "$bin" \
+  swiftc -typecheck -parse-as-library -I "$module_dir" \
     -load-plugin-executable "$bin/SQLucidMacrosPlugin#SQLucidMacrosPlugin" \
     "$dir/_Prelude.swift" "$@" 2>&1
 }

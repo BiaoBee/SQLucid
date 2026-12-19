@@ -98,3 +98,4 @@ jobs:
           xcodebuild test -scheme SQLucid
           -destination "platform=iOS Simulator,id=$(Scripts/oldest-simulator.sh iOS)"
           -only-testing:SQLucidTests -only-testing:SQLucidMainActorTests
+          -skip-testing:SQLucidMacrosPluginTests

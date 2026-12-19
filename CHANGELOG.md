@@ -2,6 +2,12 @@
 
 Every release before 1.0 can change the API. Each change that breaks code is listed under **Breaking**.
 
+## 0.1.1 (December 19, 2026)
+
+### Fixed
+
+- GitHub Actions builds and tests on Swift 6.2 and Swift 6.3
+
 ## 0.1.0 (December 18, 2026)
 
 The first release.
