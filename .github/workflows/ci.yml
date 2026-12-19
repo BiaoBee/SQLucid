@@ -98,3 +98,4 @@ jobs:
           SQLUCID_SKIP_MACRO_TESTS=1 xcodebuild test -scheme SQLucid
           -destination "platform=iOS Simulator,id=$(Scripts/oldest-simulator.sh iOS)"
           -only-testing:SQLucidTests -only-testing:SQLucidMainActorTests
+          ENABLE_TESTABILITY=NO 'OTHER_SWIFT_FLAGS=$(inherited) -enable-testing'
